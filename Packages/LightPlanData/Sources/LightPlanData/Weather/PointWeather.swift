@@ -7,14 +7,6 @@ import LightPlanCore
 /// небо» и тревоги карточки говорили бы про город, где стоит «Свет», а не про
 /// место съёмки (ошибка 6 веба в справке).
 ///
-/// Ключ — координаты с тремя знаками (~100 м), как у `WeatherFetcher`. Пока
-/// ответ летит — `.flying` (у колонок прочерки); пришёл пустой — `.empty` и в
-/// сеть по кругу не ходим; сеть оборвалась — ключ освобождается, спросит
-/// следующее открытие карточки. Веб спрашивает все точки одним запросом
-/// (Open-Meteo принимает список координат); здесь — запрос на точку через тот
-/// же `WeatherSource`, что у «Света»: точек не больше семи, а протокол и
-/// сценарии тестов остаются одни (DECISIONS 29.09, шаг 3). Воздух (дым в балле
-/// заката) точкам не спрашивается — у веба он только у якоря и на 5 суток.
 @MainActor
 @Observable
 public final class PointWeather {
@@ -25,62 +17,81 @@ public final class PointWeather {
         case ready(days: [CivilDate: WeatherDay], hourly: [CivilDate: [Int: HourRecord]])
     }
 
-    public private(set) var states: [String: State] = [:]
+    private var snapshots: [String: State] = [:]
+    private var stamps: [String: Date] = [:]
     private let fetcher: WeatherFetcher
-    private var inFlight: [Task<Void, Never>] = []
+    private let lifetime: WeatherLifetime
+    private let now: @Sendable () -> Date
+    @ObservationIgnored private var jobs: [String: Task<Void, Never>] = [:]
+    @ObservationIgnored private var timers: [String: Task<Void, Never>] = [:]
 
-    public init(source: any WeatherSource) {
-        self.fetcher = WeatherFetcher(source: source)
+    /// Only open cards and forms should ask again. Background watches are one-shot.
+    public var onExpiry: (() -> Void)?
+
+    public init(source: any WeatherSource, lifetime: WeatherLifetime = .standard,
+                now: @escaping @Sendable () -> Date = { Date() }) {
+        self.lifetime = lifetime
+        self.now = now
+        self.fetcher = WeatherFetcher(source: source, lifetime: lifetime, now: now)
     }
 
     public static func key(_ p: Place) -> String { WeatherFetcher.key(for: p) }
 
-    public func state(at p: Place) -> State? { states[Self.key(p)] }
+    private func current(_ k: String) -> State? {
+        if let at = stamps[k], !WeatherLifetime.valid(at, at: now(), ttl: lifetime.hourly) { return .empty }
+        return snapshots[k]
+    }
 
-    /// Спросить прогноз точки, если о ней ещё не спрашивали.
+    public var states: [String: State] {
+        Dictionary(uniqueKeysWithValues: snapshots.keys.map { ($0, current($0) ?? .empty) })
+    }
+
+    public func state(at p: Place) -> State? { current(Self.key(p)) }
+
     public func ask(_ p: Place) {
+        if case .ready = state(at: p) { return }
         let k = Self.key(p)
-        guard states[k] == nil else { return }
-        states[k] = .flying
-        inFlight.append(Task { [weak self, fetcher] in
-            do {
-                let h = try await fetcher.hourly(at: p)
-                let built = WeatherDay.buildDays(from: h, place: p, time: .iau)
-                self?.states[k] = built.days.isEmpty ? .empty : .ready(days: built.days, hourly: built.hourly)
-            } catch {
-                self?.states[k] = nil
-            }
-        })
-    }
-
-    /// Спросить заново и дождаться (обход «прогноз переменился», 30.6): прогноз меняется, а `ask` спрашивает точку
-    /// один раз за запуск. Пока ответ летит, прежний прогноз остаётся — открытая карточка не мигает прочерками;
-    /// сеть оборвалась — остаётся он же. Ответ моложе часа берётся из кэша `WeatherFetcher`.
-    public func refresh(_ places: [Place]) async {
-        var seen = Set<String>()
-        var jobs: [Task<Void, Never>] = []
-        for p in places {
-            let k = Self.key(p)
-            guard seen.insert(k).inserted else { continue }
-            if states[k] == nil { states[k] = .flying }
-            jobs.append(Task { [weak self, fetcher] in
-                do {
-                    let h = try await fetcher.hourly(at: p)
-                    let built = WeatherDay.buildDays(from: h, place: p, time: .iau)
-                    self?.states[k] = built.days.isEmpty ? .empty : .ready(days: built.days, hourly: built.hourly)
-                } catch {
-                    if self?.states[k] == .flying { self?.states[k] = nil }
+        guard jobs[k] == nil else { return }
+        timers[k]?.cancel()
+        snapshots[k] = .flying
+        stamps[k] = nil
+        jobs[k] = Task { [weak self, fetcher] in
+            let got = try? await fetcher.hourlyStamped(at: p)
+            guard let self else { return }
+            jobs[k] = nil
+            if let got, WeatherLifetime.valid(got.at, at: now(), ttl: lifetime.hourly) {
+                let built = WeatherDay.buildDays(from: got.value, place: p, time: .iau)
+                if !built.hourly.isEmpty {
+                    stamps[k] = got.at
+                    snapshots[k] = .ready(days: built.days, hourly: built.hourly)
+                    schedule(k, delay: got.at.addingTimeInterval(lifetime.hourly).timeIntervalSince(now()))
+                    return
                 }
-            })
+            }
+            snapshots[k] = .empty
+            schedule(k, delay: 180)
         }
-        inFlight += jobs
-        for j in jobs { await j.value }
     }
 
-    /// Дождаться ответов, что уже в пути (для тестов и съёмки пар).
+    private func schedule(_ k: String, delay: TimeInterval) {
+        timers[k] = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(max(0.001, delay))) } catch { return }
+            guard let self else { return }
+            timers[k] = nil
+            snapshots[k] = .empty
+            stamps[k] = nil
+            onExpiry?()
+        }
+    }
+
+    public func refresh(_ places: [Place]) async {
+        for p in places { ask(p) }
+        let pending = places.compactMap { jobs[Self.key($0)] }
+        for job in pending { await job.value }
+    }
+
     public func settled() async {
-        let now = inFlight
-        inFlight = []
-        for t in now { await t.value }
+        let pending = Array(jobs.values)
+        for job in pending { await job.value }
     }
 }

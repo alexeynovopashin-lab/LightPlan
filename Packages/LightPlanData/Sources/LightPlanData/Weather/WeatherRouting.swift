@@ -94,6 +94,16 @@ public actor RoutedWeatherSource: OriginReportingWeatherSource {
         try await route { try await $0.fetchAir(at: place) }
     }
 
+    public func hourlyReading(at place: Place) async throws -> WeatherReading<HourlyWeather> {
+        let (reading, origin) = try await route { try await $0.hourlyReading(at: place) }
+        return WeatherReading(value: reading.value, checkedAt: reading.checkedAt, origin: origin)
+    }
+
+    public func airReading(at place: Place) async throws -> WeatherReading<AirReadings> {
+        let (reading, origin) = try await route { try await $0.airReading(at: place) }
+        return WeatherReading(value: reading.value, checkedAt: reading.checkedAt, origin: origin)
+    }
+
     private var recheckDue: Bool {
         guard let failed = directFailedAt else { return true }
         return now().timeIntervalSince(failed) >= recheck

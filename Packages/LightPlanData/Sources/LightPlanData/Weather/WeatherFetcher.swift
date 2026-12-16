@@ -1,18 +1,17 @@
 import Foundation
 import LightPlanCore
 
-/// Сроки жизни ответа и предел, до которого старый прогноз ещё показывается
-/// при сбое обновления. Прогноз и воздух — как у сервера (1 ч и 3 ч).
+/// Maximum age of an upstream check, including any proxy cache time.
 public struct WeatherLifetime: Sendable, Equatable {
     public var hourly: TimeInterval
     public var air: TimeInterval
-    /// Сколько старый прогноз терпим, если новый не приходит (слово ТЗ 28ж).
-    public var staleLimit: TimeInterval
-
-    public init(hourly: TimeInterval = 3600, air: TimeInterval = 3 * 3600, staleLimit: TimeInterval = 6 * 3600) {
+    public init(hourly: TimeInterval = 3600, air: TimeInterval = 3 * 3600) {
         self.hourly = hourly
         self.air = air
-        self.staleLimit = staleLimit
+    }
+
+    static func valid(_ stamp: Date, at now: Date, ttl: TimeInterval) -> Bool {
+        stamp <= now && now < stamp.addingTimeInterval(ttl)
     }
 
     public static let standard = WeatherLifetime()
@@ -54,19 +53,18 @@ public actor WeatherFetcher {
         return (got.value, got.origin)
     }
 
-    /// То же и когда ответ получен: по этому времени хранитель считает свой срок.
+    /// Время проверки у источника, включая возраст ответа на прокси.
     /// `force` — принудительная загрузка (тап по надписи): срок кэша не смотрим.
     public func hourlyStamped(at place: Place, force: Bool = false) async throws -> (value: HourlyWeather, origin: WeatherOrigin, at: Date) {
         let key = Self.key(for: place)
-        if !force, let hit = hourlyCache[key], now().timeIntervalSince(hit.at) < lifetime.hourly { return hit }
-        let fetched: (HourlyWeather, WeatherOrigin)
-        if let routed = source as? any OriginReportingWeatherSource {
-            fetched = try await routed.fetchHourlyWithOrigin(at: place)
-        } else {
-            fetched = (try await source.fetchHourly(at: place), .direct)
-        }
+        if !force, let hit = hourlyCache[key], WeatherLifetime.valid(hit.at, at: now(), ttl: lifetime.hourly) { return hit }
+        let sent = now()
+        let fetched = try await source.hourlyReading(at: place)
         try Task.checkCancellation()
-        let got = (value: fetched.0, origin: fetched.1, at: now())
+        let at = fetched.checkedAt ?? sent
+        guard WeatherLifetime.valid(at, at: now(), ttl: lifetime.hourly) else { throw WeatherHTTPError.expired }
+        guard !fetched.value.time.isEmpty else { throw WeatherHTTPError.empty }
+        let got = (value: fetched.value, origin: fetched.origin, at: at)
         hourlyCache[key] = got
         return got
     }
@@ -78,10 +76,13 @@ public actor WeatherFetcher {
 
     public func airStamped(at place: Place, force: Bool = false) async throws -> (value: [CivilDate: [Int: AirSample]], at: Date) {
         let key = Self.key(for: place)
-        if !force, let hit = airCache[key], now().timeIntervalSince(hit.at) < lifetime.air { return hit }
-        let fetched = try await source.fetchAir(at: place)
+        if !force, let hit = airCache[key], WeatherLifetime.valid(hit.at, at: now(), ttl: lifetime.air) { return hit }
+        let sent = now()
+        let fetched = try await source.airReading(at: place)
         try Task.checkCancellation()
-        let got = (value: fetched, at: now())
+        let at = fetched.checkedAt ?? sent
+        guard WeatherLifetime.valid(at, at: now(), ttl: lifetime.air) else { throw WeatherHTTPError.expired }
+        let got = (value: fetched.value, at: at)
         airCache[key] = got
         return got
     }

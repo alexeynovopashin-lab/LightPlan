@@ -78846,31 +78846,31 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Прогноз недоступен"
+            "value" : "Нет свежего прогноза"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Forecast unavailable"
+            "value" : "No recent forecast"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pronóstico no disponible"
+            "value" : "Sin pronóstico reciente"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "予報を取得できません"
+            "value" : "最新の予報はありません"
           }
         },
         "zh" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "暂无预报"
+            "value" : "暂无最新预报"
           }
         }
       }

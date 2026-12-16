@@ -76,7 +76,8 @@ struct WeatherWatchModelTests {
     }
 
     private func model(_ list: [Session], seen: [String: JSONValue]? = nil, told: [String: JSONValue]? = nil,
-                       notif: JSONValue? = nil, rain: Bool = true, poster: Poster? = nil) -> AppModel {
+                       notif: JSONValue? = nil, rain: Bool = true, poster: Poster? = nil,
+                       clock: (@Sendable () -> Date)? = nil) -> AppModel {
         var snap = Snapshot()
         snap.sessions = list
         snap.practice = "ru"
@@ -86,7 +87,7 @@ struct WeatherWatchModelTests {
         let now = ISO8601DateFormatter().date(from: Self.now)!
         let app = AppModel(snapshot: snap, store: nil, language: "ru", zone: TimeZone(identifier: "Europe/Moscow")!,
                            locator: NoLocator(), geocoder: SilentGeocoder(), cityLookup: NoCities(),
-                           weatherSource: SkySource(rain: rain), now: { now })
+                           weatherSource: SkySource(rain: rain), now: clock ?? { now })
         app.wxPoster = poster
         return app
     }
@@ -97,6 +98,44 @@ struct WeatherWatchModelTests {
     // MARK: - Баннер
 
     /// Две съёмки испортились: баннер про ближнюю, вторая — «И ещё 1»; обе помечены сказанными.
+    private final class ForecastClock: @unchecked Sendable {
+        private let lock = NSLock()
+        private var instant = ISO8601DateFormatter().date(from: "2026-09-20T12:00:00+03:00")!
+        func read() -> Date { lock.withLock { instant } }
+        func advance() { lock.withLock { instant.addTimeInterval(3600) } }
+    }
+
+    @Test func expiredForecastCannotSpeakOrReplaceMemory() async {
+        let poster = Poster()
+        let clock = ForecastClock()
+        let s = Self.shoot("a", day: 21)
+        let app = model([s], seen: ["a": Self.mark("excellent", 90)], poster: poster, clock: clock.read)
+        app.openCard(id: "a")
+        await app.pointWeather.settled()
+        await app.light.weather.settled()
+        #expect(app.cardSkySnap(s) != nil)
+        #expect(app.weatherPass().say.count == 1)
+        #expect(app.light.telemetry.header.weather != nil)
+        #expect(!app.makeWidgetFeed().forecast.isEmpty)
+        clock.advance()
+        #expect(app.cardSkySnap(s) == nil)
+        #expect(app.cardShift(s, phase: .before) == nil)
+        #expect(app.cardWeather(s, phase: .before) == .noData)
+        #expect(app.formDay(s, s.day) == nil)
+        #expect(app.light.telemetry.header.weather == nil)
+        #expect(app.light.skyPalette == nil)
+        #expect(app.makeWidgetFeed().forecast.isEmpty)
+        #expect(await app.announceWeather(.notification).isEmpty)
+        #expect(await poster.got.isEmpty)
+        #expect(await app.announceWeather(.banner).isEmpty)
+        app.acknowledgeForecast(s)
+        #expect(seen(app)["a"]?.sunset == 90 && told(app).isEmpty)
+        app.refreshVisiblePoints()
+        await app.pointWeather.settled()
+        #expect(app.cardSkySnap(s) != nil)
+        #expect(await app.announceWeather(.notification).count == 1)
+    }
+
     @Test func bannerTellsNearestAndCountsTheRest() async {
         let app = model([Self.shoot("a", day: 23), Self.shoot("b", day: 21, persons: ["Анна Петрова", "Илья"])],
                         seen: ["a": Self.mark("excellent", 90), "b": Self.mark("excellent", 90)])

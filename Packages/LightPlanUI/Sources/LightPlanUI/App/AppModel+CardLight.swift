@@ -65,6 +65,13 @@ extension AppModel {
         return k >= -5 && k <= 15
     }
 
+    /// Refresh only visible points after expiry, foregrounding or reconnection.
+    func refreshVisiblePoints() {
+        guard sceneActive else { return }
+        if let card { askCardWeather(card) }
+        askFormWeather()
+    }
+
     /// Спросить прогноз якоря и первых шести точек маршрута (веб `cardWxPts`).
     /// Запись без места прогноза не ждёт; после съёмки не спрашивается.
     func askCardWeather(_ s: Session) {
@@ -269,14 +276,14 @@ extension AppModel {
         let light = cardLight(s, phase: phase)
         switch light?.light {
         case .badSky(let p, let d)?:
-            let day = pointDay(anchor(s), d)?.day
+            guard let day = pointDay(anchor(s), d)?.day else { break }
             let dawn = light?.event == .dawn
             // Имя — как у веба: en/es/ja/zh начинают с {name}, ru его не пишет (DECISIONS «Строка света»).
             // 31.6: у «Рассвета» — «Ожидался рассвет, а …», небо рассвета.
             out.append(CardSay(kind: .golden, icon: "warn", text: lexicon.t(dawn ? "light.waitedSunrise" : "light.waitedSunset", [
                 "name": name(p),
-                "cond": lexicon.t((dawn ? day?.dawnCondKey : day?.condKey) ?? "qualCond.poor").lowercased(),
-                "cloud": "\(day?.cloud ?? 0)"]), bad: true))
+                "cond": lexicon.t(dawn ? day.dawnCondKey : day.condKey).lowercased(),
+                "cloud": "\(day.cloud)"]), bad: true))
         case .inGolden(let p, let w)?:
             out.append(CardSay(kind: .golden, icon: "sun", text: lexicon.t("light.inGolden", [
                 "name": name(p), "range": f.range(w.start, w.end)]), bad: false))
@@ -391,28 +398,28 @@ extension AppModel {
                 + [(cols[cols.count - 1].t + 60, cols[cols.count - 1].p, true, cols[cols.count - 1].own)]
         }
         guard forecastReaches(s.day) else { return .noData }
-        if case .empty? = pointWeather.state(at: cardPlace(a)) { return .noData }
         let fahrenheit = settings.tempUnit == .f
         let out = cols.map { c -> WxColumn in
             let k = dayIndex(c.t)
             let light = pointLight(s, c.p, c.t)
             // Точка со своими координатами ждёт своего прогноза и якорь не берёт:
             // чужая погода под своим временем врала бы (ревью GPT к шагу 3).
-            guard let (day, hours) = pointDay(c.p, s.date(ofDay: k)) ?? (c.own ? nil : pointDay(a, s.date(ofDay: k))) else {
+            let h = min(23, Int((Double(c.t - k * 1440) / 60).rounded()))
+            guard let (_, hours) = pointDay(c.p, s.date(ofDay: k)) ?? (c.own ? nil : pointDay(a, s.date(ofDay: k))),
+                  let rec = hours[h] else {
                 return WxColumn(minute: c.t, aside: c.aside, sky: nil, temp: "—", cloud: "—",
                                 light: light?.icon, blue: light?.blue ?? false)
             }
-            let h = Int((Double(c.t - k * 1440) / 60).rounded())
-            let rec = Weather.nearHour(hours, h)
-            let cloud = Int((rec?.cloud ?? Double(day.cloud)).rounded())
-            let code = rec?.code ?? 0
+            let cloud = Int(rec.cloud.rounded())
+            let code = rec.code
             let sky = Precip.of(code: code) == .snow ? "snow" : code >= 51 ? "rain"
                 : (code == 45 || code == 48) ? "cloud" : cloud >= 55 ? "cloud" : cloud >= 25 ? "part" : "sun"
             // Часа нет — «—», а не средняя за сутки (31.2: средняя за час не выдаётся).
-            let temp = rec.map { "\(LightTelemetry.degrees($0.temperature, fahrenheit))°" } ?? "—"
+            let temp = "\(LightTelemetry.degrees(rec.temperature, fahrenheit))°"
             return WxColumn(minute: c.t, aside: c.aside, sky: sky, temp: temp, cloud: "\(cloud)%",
                             light: light?.icon, blue: light?.blue ?? false)
         }
+        if out.allSatisfy({ $0.sky == nil }), pointWeather.state(at: cardPlace(a)) != .flying { return .noData }
         return .columns(out)
     }
 

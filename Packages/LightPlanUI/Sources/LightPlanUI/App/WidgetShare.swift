@@ -57,7 +57,7 @@ extension AppModel {
         let words = PlannerWords(lexicon: lexicon, orgs: snapshot.orgs)
         let zones = place.zones
         let nowDate = now()
-        return WidgetFeed.make(
+        var feed = WidgetFeed.make(
             place: spot, sessions: snapshot.sessions, studios: snapshot.studios, spots: snapshot.spots, now: nowDate,
             manualEnd: settings.manualEnd,
             offset: { point, day in
@@ -71,11 +71,16 @@ extension AppModel {
             forecast: widgetForecast(spot, now: nowDate),
             lang: language,
             clock12: ClockText(language: language, preference: Self.clock(settings.clock)).is12)
+        if !feed.forecast.isEmpty {
+            feed.forecastDeadline = light.weather.forecastDeadline
+            if feed.forecastDeadline == nil { feed.forecast = [] }
+        }
+        return feed
     }
 
     /// Оценки заката ближайших дней места «Света» из настоящего прогноза (30б.2в-5). Прогноза на день нет — оценки нет: числа не выдумываются.
     func widgetForecast(_ spot: WidgetFeed.Spot, now: Date) -> [WidgetFeed.Rating] {
-        guard let today = spot.today(at: now) else { return [] }
+        guard light.weather.place == place.place, let today = spot.today(at: now) else { return [] }
         return (0..<WidgetFeed.ratingDays).compactMap { off in
             let day = today.adding(days: off)
             guard let w = light.weather.day(for: day), w.real else { return nil }
@@ -88,6 +93,7 @@ extension AppModel {
     /// Прогноз приходит позже файла (сеть): когда он обновился, файл виджета переписывается (пишется, только если изменился).
     func watchWidgetForecast() {
         withObservationTracking {
+            _ = light.weather.forecastDeadline
             let spot = WidgetFeed.Spot(name: "", place: place.place)
             if let today = spot.today(at: now()) {
                 for off in 0..<WidgetFeed.ratingDays { _ = light.weather.day(for: today.adding(days: off)) }

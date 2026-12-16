@@ -200,6 +200,10 @@ extension WidgetFeed {
         guard let today = spot.today(at: now) else { return f }
         f.day = spot.light(on: today)
         f.tomorrow = spot.light(on: today.adding(days: 1))
+        func rating(on day: CivilDate) -> Rating? {
+            if let end = forecastDeadline, now >= end || end.timeIntervalSince(now) > 3600 { return nil }
+            return self.rating(on: day)
+        }
         f.rating = rating(on: today)
         f.tomorrowRating = rating(on: today.adding(days: 1))
         f.week = Array(unfinished(at: now).map { shootFrame($0, at: now) }.filter { $0.dayOffset < WidgetFrame.weekDays }.prefix(WidgetFrame.weekRows))
@@ -282,6 +286,7 @@ extension WidgetFeed {
                 add(cal.date(from: DateComponents(year: day.year, month: day.month, day: day.day)))
             }
         }
+        add(forecastDeadline)
         spotMoments(place)
         for s in shoots where s.open || s.endDate > now {
             add(s.startDate)
@@ -296,9 +301,14 @@ extension WidgetFeed {
         if let shape { all += paceMoments(shape, from: now, to: end).filter { $0 > now } }
         var seen = Set<Date>()
         let sorted = all.sorted().filter { seen.insert($0).inserted }
-        let shown = Array(sorted.prefix(max(limit - 1, 0)))
+        var shown = Array(sorted.prefix(max(limit - 1, 0)))
+        // Reserve a clearing entry even when a minute-by-minute shape fills the budget.
+        let nextReload = shown.last
+        if let expiry = forecastDeadline, expiry <= end, let last = shown.last, expiry > last {
+            shown[shown.count - 1] = expiry
+        }
         let truncated = sorted.count > shown.count
-        return Schedule(dates: [now] + shown, reload: truncated ? (shown.last ?? end) : end)
+        return Schedule(dates: [now] + shown, reload: truncated ? (nextReload ?? end) : end)
     }
 
     /// Целые минуты от `a` (не раньше) до `b` включительно с шагом `step` секунд: ровно в :00, как идут часы.

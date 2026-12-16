@@ -79,7 +79,7 @@ struct CardWeatherBlock: View {
                 HStack(alignment: .top, spacing: 9) {
                     Icon("cloud", size: 16, line: 1.5).foregroundStyle(pal.ink4)
                         .frame(width: 16, height: 16).padding(.top, 1)
-                    Text(app.lexicon.t("card.wxNoData")).font(webFont(13.5)).foregroundStyle(pal.ink3)
+                    Text(app.lexicon.t(app.forecastReaches(s.day) ? "wx.unavailable" : "card.wxNoData")).font(webFont(13.5)).foregroundStyle(pal.ink3)
                         .lineSpacing(13.5 * (1.45 - 1.19))
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)

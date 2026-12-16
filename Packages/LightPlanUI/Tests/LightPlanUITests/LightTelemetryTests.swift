@@ -263,7 +263,7 @@ struct LightTelemetryTests {
     @Test func noForecastShowsTheHonestNoteAndNoMadeUpWeather() {
         let (none, _, _) = Self.noForecast()
         let note = Self.lexicon.t("wx.unavailable")
-        #expect(note == "Прогноз недоступен")
+        #expect(note == "Нет свежего прогноза")
         #expect(none.forecastNote == note)
         #expect(none.header.weather == nil, "ни знака, ни градусов, ни облачности, ни мин/макс")
         #expect(none.sky == nil && none.wind == nil)

@@ -660,8 +660,8 @@ public final class AppModel {
         self.citySource = resolved.source
         self.planner = PlannerState(today: Self.today(in: place.place, now: now()))
 
-        let weather = WeatherStore(place: place.place, source: weatherSource, reachability: weatherReachability)
-        self.pointWeather = PointWeather(source: weatherSource)
+        let weather = WeatherStore(place: place.place, source: weatherSource, now: now, reachability: weatherReachability)
+        self.pointWeather = PointWeather(source: weatherSource, now: now)
         self.glow = GlowStore(place: place.place, source: glowSource)
         self.glowSource = glowSource
         let timebar = TimebarState(place: place.place, date: Self.today(in: place.place, now: now()), weather: weather,
@@ -684,6 +684,8 @@ public final class AppModel {
         light.placeFollowing = live
         // Строка под именем запомненного места — сразу: тот же ответ геокодера наблюдателя не будит (равное значение).
         light.locationSub = place.name?.sub ?? ""
+        weather.onReconnect = { [weak self] in self?.refreshVisiblePoints() }
+        pointWeather.onExpiry = { [weak self] in self?.refreshVisiblePoints() }
 
         watchPlace()
         // Следим и доступ уже дан — свежая точка телефона (без системного окна); слежение за смещением — с ней.

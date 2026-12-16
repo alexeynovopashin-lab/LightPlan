@@ -219,7 +219,8 @@ extension AppModel {
         let wall = wallNow(at: s)
         let h = wall.day == date ? wall.minutes / 60 : min(23, max(0, Int((Double(t - k * 1440) / 60).rounded())))
         // Часа нет — «—», а не средняя за сутки (31.2).
-        let deg = Weather.nearHour(hours, h).map { "\(LightTelemetry.degrees($0.temperature, settings.tempUnit == .f))" } ?? "—"
+        guard let hour = hours[h] else { return CardPaneWeather(sky: nil, temp: "—", word: "—") }
+        let deg = LightTelemetry.degrees(hour.temperature, settings.tempUnit == .f)
         let sky: String
         switch day.quality {
         case .poor: sky = day.precip == .snow ? "snow" : day.precip == .rain ? "rain" : "cloud"
@@ -295,8 +296,8 @@ extension AppModel {
               let was = WeatherMemory.read(WeatherMemory.seenKey, in: snapshot)[s.id], WeatherShift.gap(was, now) > 0 else { return nil }
         let title = WeatherShift.isUp(was, now) ? "wxs.upT" : WeatherShift.gap(was, now) == 3 ? "wxs.badT" : "wxs.downT"
         let text: String
-        if WeatherShift.saysScore(was, now) {
-            text = lexicon.t(shootsAtDawn(s) ? "wxs.dawnScoreM" : "wxs.scoreM", ["a": "\(was.sunset ?? 0)", "b": "\(now.sunset ?? 0)"])
+        if WeatherShift.saysScore(was, now), let before = was.sunset, let after = now.sunset {
+            text = lexicon.t(shootsAtDawn(s) ? "wxs.dawnScoreM" : "wxs.scoreM", ["a": "\(before)", "b": "\(after)"])
         } else {
             text = lexicon.t("wxs.skyM", ["a": lexicon.t("qualCond." + was.quality.rawValue).lowercased(),
                                            "b": lexicon.t("qualCond." + now.quality.rawValue).lowercased()])

@@ -22,14 +22,12 @@ import LightPlanCore
 /// - воздух не ждёт прогноза: оба вопроса уходят вместе, сбой одного не мешает
 ///   другому;
 /// - прогноз живёт час, воздух три (как у сервера): по истечении срока
-///   спрашиваем заново по таймеру и при возврате на экран; старый прогноз не
-///   стирается, пока новый не пришёл, а при сбое держится до шести часов,
-///   потом — «недоступно»;
+///   скрываем истёкшую часть независимо от исхода нового запроса;
 /// - сеть вернулась (`NetworkReachability`: была «нет», стала «есть») и прогноза
 ///   нет или он просрочен — спрашиваем сразу, мимо таймера;
 /// - принудительная загрузка (`refreshNow`, тап по надписи погоды в шапке):
-///   срок кэша не смотрим, старый прогноз остаётся на экране, пока не придёт
-///   новый; и она, и возврат сети — не чаще раза в 10 секунд и не поверх
+///   обходим кэш, прежний ответ виден только в пределах его срока.
+///   И она, и возврат сети — не чаще раза в 10 секунд и не поверх
 ///   идущего запроса;
 /// - ушли в другое место — прогноз прежнего места не остаётся: он не про это
 ///   место.
@@ -40,7 +38,22 @@ public final class WeatherStore {
     public static let retryDelays: [Duration] = [.seconds(180), .seconds(240), .seconds(300)]
 
     public private(set) var place: Place
-    public private(set) var status: WeatherStatus = .loading
+    private var lastStatus: WeatherStatus = .loading
+    public var status: WeatherStatus {
+        if case .live = lastStatus, needsHourly { return .unavailable }
+        return lastStatus
+    }
+
+    /// A persisted rating also depends on the optional air correction.
+    public var forecastDeadline: Date? {
+        guard !needsHourly, let hourlyAt else { return nil }
+        let end = hourlyAt.addingTimeInterval(lifetime.hourly)
+        guard !needsAir, !air.isEmpty, let airAt else { return end }
+        return min(end, airAt.addingTimeInterval(lifetime.air))
+    }
+
+    public var onReconnect: (() -> Void)?
+    private var expiryTask: Task<Void, Never>?
     /// Настоящий прогноз загружен и относится к текущему месту.
     public var isLive: Bool { if case .live = status { true } else { false } }
 
@@ -87,25 +100,32 @@ public final class WeatherStore {
     /// Прогноз этого дня; `nil` — настоящего нет (ещё грузится, не удалось, день
     /// за окном 16 суток вперёд и 5 назад). Выдумка не подставляется.
     public func day(for date: CivilDate) -> WeatherDay? {
-        real[date]
+        guard !needsHourly else { return nil }
+        if needsAir, !air.isEmpty, let rawHourly {
+            return WeatherDay.buildDays(from: rawHourly, place: place, time: .iau).days[date]
+        }
+        return real[date]
     }
 
     /// Погода над окном Млечного Пути этой ночи; `nil` — нет ни прогноза на
     /// эти часы, ни окна вовсе (веб `mwSkyAt`).
     public func milkyWaySky(for date: CivilDate, window: MilkyWayWindow) -> MilkyWaySky? {
-        MilkyWaySky.over(date: date, window: window, hourly: hourlyByDay, air: air)
+        guard !needsHourly else { return nil }
+        return MilkyWaySky.over(date: date, window: window, hourly: hourlyByDay, air: needsAir ? [:] : air)
     }
 
     /// То же небо над отрезками минут этих суток (31.6б: часы съёмки «Звёзд» в форме).
     public func milkyWaySky(for date: CivilDate, spans: [ClosedRange<Minutes>]) -> MilkyWaySky? {
-        MilkyWaySky.over(date: date, spans: spans, hourly: hourlyByDay, air: air)
+        guard !needsHourly else { return nil }
+        return MilkyWaySky.over(date: date, spans: spans, hourly: hourlyByDay, air: needsAir ? [:] : air)
     }
 
     /// Аэрозоль и пыль в час `hour` этих суток; `nil` — на этот час данных
     /// нет (веб `airAt`). Экран «Свет» (итерация 19) зовёт это для строки
     /// «Воздух» — единственный, кроме `milkyWaySky`, читатель воздуха снаружи.
     public func airSample(for date: CivilDate, hour: Int) -> AirSample? {
-        Weather.nearHour(air[date] ?? [:], hour)
+        guard !needsAir else { return nil }
+        return Weather.nearHour(air[date] ?? [:], hour)
     }
 
     /// Дождаться, пока первый вопрос о погоде решится (для тестов и для
@@ -117,14 +137,15 @@ public final class WeatherStore {
     public func move(to newPlace: Place) {
         let same = WeatherFetcher.key(for: newPlace) == WeatherFetcher.key(for: place)
         place = newPlace
-        if same { return }
+        if same { rebuild(); return }
+        expiryTask?.cancel()
         rawHourly = nil
         real = [:]
         hourlyByDay = [:]
         air = [:]
         hourlyAt = nil
         airAt = nil
-        status = .loading
+        lastStatus = .loading
         failures = 0
         start(debounced: true)
     }
@@ -133,6 +154,7 @@ public final class WeatherStore {
     /// их срок прошёл и никто сейчас не спрашивает — спросить сразу, не дожидаясь
     /// таймера.
     public func resume() {
+        dropExpired()
         guard needsHourly || needsAir, activeAttempt == nil else { return }
         failures = 0
         start(debounced: false)
@@ -166,7 +188,9 @@ public final class WeatherStore {
     private func networkChanged(up: Bool) {
         let was = lastNetworkUp
         lastNetworkUp = up
-        guard up, was == false, needsHourly || needsAir, activeAttempt == nil, forceWindowOpen else { return }
+        guard up, was == false else { return }
+        onReconnect?()
+        guard needsHourly || needsAir, activeAttempt == nil, forceWindowOpen else { return }
         beginOutOfTurn(force: false)
     }
 
@@ -175,7 +199,7 @@ public final class WeatherStore {
     private func beginOutOfTurn(force: Bool) {
         lastForcedAt = now()
         failures = 0
-        if status == .unavailable { status = .loading }
+        if status == .unavailable { lastStatus = .loading }
         start(debounced: false, force: force)
     }
 
@@ -183,8 +207,8 @@ public final class WeatherStore {
 
     private func age(of stamp: Date) -> TimeInterval { now().timeIntervalSince(stamp) }
     /// Ровно срок — уже старый (кэш `WeatherFetcher` считает так же).
-    private var needsHourly: Bool { hourlyAt.map { age(of: $0) >= lifetime.hourly } ?? true }
-    private var needsAir: Bool { airAt.map { age(of: $0) >= lifetime.air } ?? true }
+    private var needsHourly: Bool { hourlyAt.map { !WeatherLifetime.valid($0, at: now(), ttl: lifetime.hourly) } ?? true }
+    private var needsAir: Bool { airAt.map { !WeatherLifetime.valid($0, at: now(), ttl: lifetime.air) } ?? true }
 
     private func start(debounced: Bool, force: Bool = false) {
         refreshTask?.cancel()
@@ -204,12 +228,13 @@ public final class WeatherStore {
         let mine = attemptCounter
         activeAttempt = mine
         defer { if activeAttempt == mine { activeAttempt = nil } }
-        dropIfTooStale()
+        dropExpired()
         await withTaskGroup(of: Void.self) { group in
             group.addTask { await self.loadHourly(for: requested, force: force) }
             group.addTask { await self.loadAir(for: requested, force: force) }
         }
         guard !Task.isCancelled, sameSpot(requested) else { return }
+        dropExpired()
         if needsHourly || needsAir {
             scheduleRetry(for: requested)
         } else {
@@ -229,14 +254,25 @@ public final class WeatherStore {
         }
     }
 
-    /// Старому прогнозу, которому давно за предел, не место на экране, пока
-    /// спрашиваем: он уже не про «сейчас».
-    private func dropIfTooStale() {
-        if let at = hourlyAt, age(of: at) >= lifetime.staleLimit {
-            dropHourly()
-            status = .loading
+    /// Independent of retry backoff and of either request hanging.
+    private func scheduleExpiry() {
+        expiryTask?.cancel()
+        let deadlines = [hourlyAt?.addingTimeInterval(lifetime.hourly), airAt?.addingTimeInterval(lifetime.air)]
+        guard let end = deadlines.compactMap({ $0 }).min() else { return }
+        let delay = max(0.001, end.timeIntervalSince(now()))
+        expiryTask = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(delay)) } catch { return }
+            self?.dropExpired()
+            self?.scheduleExpiry()
         }
-        if let at = airAt, age(of: at) >= lifetime.staleLimit { dropAir() }
+    }
+
+    private func dropExpired() {
+        if hourlyAt != nil && needsHourly {
+            dropHourly()
+            lastStatus = .loading
+        }
+        if airAt != nil && needsAir { dropAir() }
     }
 
     private func dropHourly() {
@@ -253,7 +289,9 @@ public final class WeatherStore {
     }
 
     private func scheduleRetry(for requested: Place) {
-        let delay = retryDelays[min(failures, retryDelays.count - 1)]
+        var delay = retryDelays[min(failures, retryDelays.count - 1)]
+        if !needsHourly, let hourlyAt { delay = min(delay, .seconds(max(0.001, lifetime.hourly - age(of: hourlyAt)))) }
+        if !needsAir, let airAt { delay = min(delay, .seconds(max(0.001, lifetime.air - age(of: airAt)))) }
         failures += 1
         retryTask = Task { [weak self] in
             do { try await Task.sleep(for: delay) } catch { return }
@@ -272,14 +310,14 @@ public final class WeatherStore {
             guard !Task.isCancelled, sameSpot(requested) else { return }   // место уже другое — ответ не актуален
             rawHourly = got.value
             hourlyAt = got.at
-            status = .live(got.origin)
+            lastStatus = .live(got.origin)
             rebuild()
+            scheduleExpiry()
         } catch {
             guard !Task.isCancelled, sameSpot(requested) else { return }
-            // Новый не пришёл: старый, если ему нет шести часов, остаётся.
-            if let at = hourlyAt, age(of: at) < lifetime.staleLimit { return }
+            if !needsHourly { return }
             dropHourly()
-            status = .unavailable
+            lastStatus = .unavailable
         }
     }
 
@@ -291,10 +329,10 @@ public final class WeatherStore {
             air = got.value
             airAt = got.at
             rebuild()
+            scheduleExpiry()
         } catch {
             guard !Task.isCancelled, sameSpot(requested) else { return }
-            // воздух необязателен: без него оценка прежняя; старый держим до шести часов
-            if let at = airAt, age(of: at) >= lifetime.staleLimit { dropAir() }
+            if needsAir { dropAir() }
         }
     }
 

@@ -236,6 +236,7 @@ public struct WidgetFeed: Codable, Sendable, Equatable {
     public var words: Words
     /// Оценки заката ближайших дней места «Света» (`horizonRatingDays`); пусто — прогноза нет.
     public var forecast: [Rating]
+    public var forecastDeadline: Date?
     /// Код языка приложения (`ru`, `en-GB`…): им виджет пишет день недели.
     public var lang: String
     /// Часы на 12 или 24 — как в приложении (настройка «Часы»).
@@ -250,7 +251,7 @@ public struct WidgetFeed: Codable, Sendable, Equatable {
         self.clock12 = clock12
     }
 
-    private enum CodingKeys: String, CodingKey { case place, shoots, words, forecast, lang, clock12 }
+    private enum CodingKeys: String, CodingKey { case place, shoots, words, forecast, forecastDeadline, lang, clock12 }
 
     /// Файл заглушки 30б.1 (одно `place`) читается: съёмок в нём просто нет.
     public init(from decoder: Decoder) throws {
@@ -258,7 +259,9 @@ public struct WidgetFeed: Codable, Sendable, Equatable {
         place = try c.decode(Spot.self, forKey: .place)
         shoots = try c.decodeIfPresent([Shoot].self, forKey: .shoots) ?? []
         words = try c.decodeIfPresent(Words.self, forKey: .words) ?? Words()
-        forecast = try c.decodeIfPresent([Rating].self, forKey: .forecast) ?? []
+        forecastDeadline = try? c.decode(Date.self, forKey: .forecastDeadline)
+        // Old files give no evidence of a check. Retain the schedule and astronomy.
+        forecast = forecastDeadline == nil ? [] : (try? c.decode([Rating].self, forKey: .forecast)) ?? []
         lang = try c.decodeIfPresent(String.self, forKey: .lang) ?? "ru"
         clock12 = try c.decodeIfPresent(Bool.self, forKey: .clock12) ?? false
     }

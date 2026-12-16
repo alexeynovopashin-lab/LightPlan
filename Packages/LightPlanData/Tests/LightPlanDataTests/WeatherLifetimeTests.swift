@@ -126,61 +126,58 @@ struct WeatherStoreLifetimeTests {
         #expect(await source.airCalls == 1, "воздух живёт три часа — на часе его не трогаем")
     }
 
-    @Test("Пока новый прогноз в пути, старый на экране, статус «есть»")
-    func theOldForecastStaysWhileTheNewOneIsOnItsWay() async {
+    @Test("Граница часа без запроса, затем медленное обновление и сбой")
+    func deadlineWithoutResume() async {
         let source = Source(), clock = Clock()
         let store = makeStore(source, clock)
         await store.settled()
-        clock.advance(hour)
+        clock.advance(hour - 1)
+        #expect(store.day(for: june10)?.cloud == 20)
+        clock.advance(1)
+        #expect(store.day(for: june10) == nil)
+        #expect(!store.isLive)
+        await source.set(hourly: false)
         await source.hold()
         store.resume()
         _ = await until { await source.hourlyCalls == 2 }
-        #expect(store.day(for: june10)?.cloud == 20, "старый не стёрт")
-        #expect(store.status == .live(.direct))
-        await source.release(); await store.settled()
-    }
-
-    @Test("Сбой при обновлении: старый остаётся до шести часов, ровно шесть — «недоступно»")
-    func aFailedRefreshKeepsTheOldOneUntilSixHours() async {
-        let source = Source(), clock = Clock()
-        let store = makeStore(source, clock)
+        #expect(store.day(for: june10) == nil)
+        await source.release()
         await store.settled()
-        await source.set(hourly: false)
-        clock.advance(hour)
-        store.resume(); await store.settled()
-        #expect(store.day(for: june10)?.cloud == 20, "час: сбой — старый на месте")
-        #expect(store.status == .live(.direct))
-        clock.advance(5 * hour - 1)
-        store.resume(); await store.settled()
-        #expect(store.day(for: june10)?.cloud == 20, "за секунду до шести часов — старый ещё на месте")
-        #expect(store.status == .live(.direct))
-        clock.advance(1)
-        store.resume(); await store.settled()
-        #expect(store.day(for: june10) == nil, "ровно шесть часов — прогноза нет")
         #expect(store.status == .unavailable)
+        #expect(store.day(for: june10) == nil)
     }
 
-    @Test("Шесть часов исполняются во время запроса: за секунду до — старый остаётся, ровно в срок — «недоступно»")
-    func theSixHourLimitReachedDuringTheRequest() async {
-        for (extra, stays) in [(0.0, true), (1.0, false)] {
-            let source = Source(), clock = Clock()
-            let store = makeStore(source, clock)
-            await store.settled()
-            clock.advance(6 * hour - 1 - 0)
-            await source.set(hourly: false)
-            await source.hold()
-            store.resume()
-            _ = await until { await source.hourlyCalls == 2 }
-            clock.advance(extra)                       // запрос в пути, часы идут
-            await source.release(); await store.settled()
-            if stays {
-                #expect(store.day(for: june10)?.cloud == 20, "5:59:59 на момент сбоя — старый на месте")
-                #expect(store.status == .live(.direct))
-            } else {
-                #expect(store.day(for: june10) == nil, "ровно 6:00:00 на момент сбоя — прогноза нет")
-                #expect(store.status == .unavailable)
-            }
-        }
+    @Test("Точка съёмки теряет прогноз без запроса, сбой не продлевает срок")
+    func openPointExpires() async {
+        let source = Source(), clock = Clock()
+        let points = PointWeather(source: source, now: clock.now)
+        points.ask(a)
+        await points.settled()
+        clock.advance(hour - 1)
+        if case .ready = points.state(at: a) {} else { Issue.record("too early") }
+        clock.advance(1)
+        #expect(points.state(at: a) == .empty)
+        await source.set(hourly: false)
+        await points.refresh([a])
+        #expect(points.state(at: a) == .empty)
+        await source.set(hourly: true, bump: 8)
+        await points.refresh([a])
+        guard case .ready(let days, _) = points.state(at: a) else { Issue.record("no recovery"); return }
+        #expect(days[june10]?.cloud == 28)
+        #expect(await source.hourlyCalls == 3)
+    }
+
+    @Test func timerDropsEvenWhenAirFailedAndRetryIsFarAway() async {
+        let source = Source()
+        await source.set(air: false)
+        let store = WeatherStore(place: a, source: source, debounce: .zero,
+                                 retryDelays: [.seconds(600)], lifetime: WeatherLifetime(hourly: 0.3))
+        await store.settled()
+        #expect(store.isLive)
+        await source.hold()
+        let expired = await until { store.day(for: june10) == nil }
+        #expect(expired)
+        await source.release()
     }
 
     @Test("После «недоступно» следующий успех возвращает прогноз")
@@ -213,15 +210,15 @@ struct WeatherStoreLifetimeTests {
         #expect(store.status == .live(.direct))
     }
 
-    @Test("Воздух упал при обновлении: старый держится до шести часов, потом убран, прогноз цел")
-    func staleAirIsDroppedAtSixHours() async {
+    @Test("Воздух упал при обновлении: старый убран через три часа, прогноз цел")
+    func staleAirIsDroppedAtThreeHours() async {
         let source = Source(), clock = Clock()
         let store = makeStore(source, clock)
         await store.settled()
         await source.set(hourly: true, air: false)
         clock.advance(3 * hour)
         store.resume(); await store.settled()
-        #expect(store.airSample(for: june10, hour: 19)?.aod == 0.5, "три часа: воздух просрочен, но моложе шести — на месте")
+        #expect(store.airSample(for: june10, hour: 19) == nil, "три часа — воздух убран")
         clock.advance(3 * hour)
         store.resume(); await store.settled()
         #expect(store.airSample(for: june10, hour: 19) == nil, "шесть часов — воздух убран")
@@ -251,7 +248,7 @@ struct WeatherStoreLifetimeTests {
     func theTimerRefreshesWithoutReturning() async {
         let source = Source()
         let store = WeatherStore(place: a, source: source, debounce: .zero, retryDelays: [.seconds(600)],
-                                 lifetime: WeatherLifetime(hourly: 0.1, air: 0.1, staleLimit: 60))
+                                 lifetime: WeatherLifetime(hourly: 0.1, air: 0.1))
         await store.settled()
         await source.set(bump: 5)
         let came = await until { store.day(for: june10)?.cloud == 25 }
@@ -268,5 +265,90 @@ struct WeatherStoreLifetimeTests {
         let (h, air) = (await source.hourlyCalls, await source.airCalls)
         #expect(h == 1 && air == 1)
         _ = store
+    }
+}
+
+struct WeatherHTTPFreshnessTests {
+    private let now = Date(timeIntervalSince1970: 1_800_000_000)
+    private func check(_ headers: [String: String], proxy: Bool = true, age: Double = 0,
+                       ttl: Double = 3600) throws -> Date {
+        let http = HTTPURLResponse(url: URL(string: "https://example.com")!, statusCode: 200,
+                                   httpVersion: nil, headerFields: headers)!
+        let t = now.addingTimeInterval(age)
+        return try URLSessionLoader.checkedAt(http, proxy: proxy, sent: t, now: t, ttl: ttl)
+    }
+
+    @Test func staleAndUnknown200() {
+        for headers in [["x-lp-stale": "1", "X-LP-Cache": "miss"], ["X-LP-Cache": "Stale"],
+                        ["X-LP-Cache": "hit"], ["X-LP-Cache": "unknown"], [:]] {
+            #expect(throws: WeatherHTTPError.expired) { try check(headers) }
+        }
+        #expect(throws: WeatherHTTPError.expired) { try check(["Age": "3600"], proxy: false) }
+        #expect(throws: WeatherHTTPError.expired) {
+            try check(["Date": "Sun, 06 Nov 1994 08:49:37 GMT"], proxy: false)
+        }
+    }
+
+    @Test func cacheHitsNeverRestartLifetime() throws {
+        let hit = ["X-LP-Cache": "hit", "X-LP-Fetched-At": "1800000000000"]
+        #expect(try check(hit, age: 3599) == now)
+        #expect(throws: WeatherHTTPError.expired) { try check(hit, age: 3600) }
+        #expect(try check(hit, age: 10799, ttl: 10800) == now)
+        #expect(throws: WeatherHTTPError.expired) { try check(hit, age: 10800, ttl: 10800) }
+        #expect(try check(["X-LP-Cache": "miss"]) == now)
+        #expect(try check(["Age": "55"], proxy: false) == now.addingTimeInterval(-55))
+    }
+}
+
+struct PartialForecastTests {
+    @Test func nightOnlyIsNotFiftyPercentOrCalm() {
+        let hours = HourlyWeather(time: ["2026-06-10T02:00", "2026-06-11T12:00"],
+                                  cloud: [95, 0], temperature: [-1, 0], windSpeed: [8, 0],
+                                  precipitation: [0, 0], weatherCode: [3, 0])
+        let built = WeatherDay.buildDays(from: hours, place: a, time: .iau)
+        #expect(built.hourly[june10]?[2]?.cloud == 95)
+        #expect(built.days[june10] == nil)
+        let next = built.days[june10.adding(days: 1)]
+        #expect(next?.cloud == 0 && next?.wind == 0)
+        #expect(next?.temperature(at: 720) == 0)
+        #expect(next?.trend.isEmpty == true)
+    }
+}
+
+private struct CachedProxy: WeatherSource {
+    let checked: Date
+    let source = Source()
+
+    func fetchHourly(at p: Place) async throws -> HourlyWeather { try await source.fetchHourly(at: p) }
+    func fetchAir(at p: Place) async throws -> AirReadings { try await source.fetchAir(at: p) }
+    func hourlyReading(at p: Place) async throws -> WeatherReading<HourlyWeather> {
+        WeatherReading(value: try await fetchHourly(at: p), checkedAt: checked)
+    }
+    func airReading(at p: Place) async throws -> WeatherReading<AirReadings> {
+        WeatherReading(value: try await fetchAir(at: p), checkedAt: checked.addingTimeInterval(-2 * hour))
+    }
+}
+
+@MainActor
+struct RoutedExpiryTests {
+    @Test func forced200ThroughRouterCannotRenewTheProxyStamp() async {
+        let clock = Clock(), direct = Source()
+        await direct.set(hourly: false, air: false)
+        let proxy = CachedProxy(checked: clock.date)
+        let route = RoutedWeatherSource(direct: direct, proxy: proxy)
+        clock.advance(hour - 1)
+        let store = WeatherStore(place: a, source: route, debounce: .zero, now: clock.now)
+        await store.settled()
+        #expect(store.status == .live(.proxy))
+        #expect(store.airSample(for: june10, hour: 14)?.dust == 0)
+        #expect(store.refreshNow())
+        await store.settled()
+        #expect(store.forecastDeadline == clock.date.addingTimeInterval(1))
+        clock.advance(1)
+        #expect(store.day(for: june10) == nil)
+        #expect(store.airSample(for: june10, hour: 14) == nil)
+        store.resume()
+        await store.settled()
+        #expect(store.status == .unavailable)
     }
 }

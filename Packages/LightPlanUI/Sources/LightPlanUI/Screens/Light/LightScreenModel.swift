@@ -167,9 +167,9 @@ public final class LightScreenModel {
         let weatherDay = weather.day(for: date)
         // «Воздух» — в час события наверху (31.6): утром — час восхода (тем же воздухом считается балл рассвета), потом — заката.
         let eventMinute = SkyEvent.at(t, sun: sun) == .dawn ? sun.rise : sun.set
-        let air = eventMinute.map { m in
+        let air = eventMinute.flatMap { m in
             weather.airSample(for: date, hour: Int(min(23, max(0, (m / 60).rounded()))))
-        } ?? weather.airSample(for: date, hour: 19)
+        }
 
         return LightTelemetry.build(
             sun: sun, t: t, moon: moonMode, moonSnapshot: moonMode ? moonSnapshot(date: date, t: t, sun: sun) : nil,

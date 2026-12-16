@@ -77,7 +77,7 @@ struct NoMadeUpWeatherTests {
             #expect(f.temp(d) == nil, "\(offset): планировщик получил градусы")
             #expect(app.light.timebar.weatherSignName(offset: offset) == nil, "\(offset): барабан нарисовал знак")
         }
-        #expect(f.forecastNote == "Прогноз недоступен")
+        #expect(f.forecastNote == "Нет свежего прогноза")
     }
 
     @Test func theFormWindowIsAstronomicalAndTheWishesAreSilentWithoutAForecast() async {

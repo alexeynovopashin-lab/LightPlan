@@ -36,7 +36,8 @@ struct WidgetBraunIdleTests {
     }
 
     @Test func theForecastRoundTripsAndAForeignQualityCodeDoesNotSpoilTheFile() throws {
-        let f = feed(forecast: [.init(day: "2026-10-25", score: 62, quality: .good), .init(day: "2026-10-26", score: nil, quality: .fog)])
+        var f = feed(forecast: [.init(day: "2026-10-25", score: 62, quality: .good), .init(day: "2026-10-26", score: nil, quality: .fog)])
+        f.forecastDeadline = tsk(10)
         #expect(WidgetFeed.decode(f.encoded()) == f)
         #expect(f.rating(on: today)?.score == 62 && f.rating(on: today)?.category == .good)
         #expect(f.rating(on: today.adding(days: 1))?.score == nil, "часа заката в прогнозе нет — есть только категория")

@@ -1,6 +1,15 @@
 import Foundation
 import LightPlanCore
 
+/// Last verified upstream check. A response may contain the same model run.
+public struct WeatherReading<Value: Sendable>: Sendable {
+    let value: Value
+    var checkedAt: Date?
+    var origin: WeatherOrigin = .direct
+}
+
+public typealias AirReadings = [CivilDate: [Int: AirSample]]
+
 /// Прогноз погоды за протоколом: приложение говорит с Open-Meteo, тесты — со
 /// сценарием (§ 4.6 плана; тот же приём, что `ReverseGeocoding`).
 public protocol WeatherSource: Sendable {
@@ -9,6 +18,17 @@ public protocol WeatherSource: Sendable {
     /// Аэрозоль и пыль на 5 суток вперёд, разложенные по суткам и часам
     /// (веб `fetchAir` + сборка `airDay`).
     func fetchAir(at place: Place) async throws -> [CivilDate: [Int: AirSample]]
+    func hourlyReading(at place: Place) async throws -> WeatherReading<HourlyWeather>
+    func airReading(at place: Place) async throws -> WeatherReading<AirReadings>
+}
+
+public extension WeatherSource {
+    func hourlyReading(at place: Place) async throws -> WeatherReading<HourlyWeather> {
+        WeatherReading(value: try await fetchHourly(at: place))
+    }
+    func airReading(at place: Place) async throws -> WeatherReading<AirReadings> {
+        WeatherReading(value: try await fetchAir(at: place))
+    }
 }
 
 /// Сырой ответ Open-Meteo `/v1/forecast` — только имена полей, порт JSON без
@@ -80,7 +100,8 @@ extension OpenMeteoAirResponse.Hourly {
         var out: [CivilDate: [Int: AirSample]] = [:]
         for i in 0..<time.count {
             guard let (date, hour) = WeatherDay.parse(time[i]) else { continue }
-            out[date, default: [:]][hour] = AirSample(aod: aerosol_optical_depth?[i] ?? nil, dust: dust?[i] ?? nil)
+            out[date, default: [:]][hour] = AirSample(aod: aerosol_optical_depth.flatMap { i < $0.count ? $0[i] : nil },
+                                                      dust: dust.flatMap { i < $0.count ? $0[i] : nil })
         }
         return out
     }
@@ -90,20 +111,64 @@ extension OpenMeteoAirResponse.Hourly {
 /// заголовок ключа) проверялся без сети.
 public protocol HTTPLoading: Sendable {
     func load(_ request: URLRequest) async throws -> Data
+    func reading(_ request: URLRequest, ttl: TimeInterval) async throws -> WeatherReading<Data>
 }
 
-public enum WeatherHTTPError: Error, Equatable { case status(Int) }
+public extension HTTPLoading {
+    func reading(_ request: URLRequest, ttl: TimeInterval) async throws -> WeatherReading<Data> {
+        WeatherReading(value: try await load(request))
+    }
+}
+
+public enum WeatherHTTPError: Error, Equatable { case status(Int), expired, empty }
 
 /// Живая сеть. Ответ не из 2xx — сбой: тело ошибки (`403`, `502`, `429` прокси
 /// или `400` Open-Meteo) прогнозом не является и разбираться не должно.
 public struct URLSessionLoader: HTTPLoading {
     public init() {}
     public func load(_ request: URLRequest) async throws -> Data {
+        try await reading(request, ttl: WeatherLifetime.standard.hourly).value
+    }
+
+    public func reading(_ request: URLRequest, ttl: TimeInterval) async throws -> WeatherReading<Data> {
+        var request = request
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        request.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
+        let sent = Date()
         let (data, response) = try await URLSession.shared.data(for: request)
-        if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
-            throw WeatherHTTPError.status(http.statusCode)
+        guard let http = response as? HTTPURLResponse else { throw WeatherHTTPError.expired }
+        let at = try Self.checkedAt(http, proxy: request.value(forHTTPHeaderField: "X-LP-Key") != nil,
+                                    sent: sent, now: Date(), ttl: ttl)
+        return WeatherReading(value: data, checkedAt: at)
+    }
+
+    static func checkedAt(_ http: HTTPURLResponse, proxy: Bool, sent: Date, now: Date, ttl: TimeInterval) throws -> Date {
+        guard http.statusCode == 200 else { throw WeatherHTTPError.status(http.statusCode) }
+        func header(_ name: String) -> String? {
+            http.value(forHTTPHeaderField: name)?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         }
-        return data
+        let state = header("X-LP-Cache")
+        guard (header("X-LP-Stale") ?? "0") == "0", state != "stale",
+              !proxy || state == "miss" || state == "hit",
+              let age = Double(header("Age") ?? "0"), age.isFinite, age >= 0 else { throw WeatherHTTPError.expired }
+        var at = min(sent, now.addingTimeInterval(-age))
+        if let raw = header("Date") {
+            let format = DateFormatter()
+            format.locale = Locale(identifier: "en_US_POSIX")
+            format.dateFormat = "EEE, dd MMM yyyy HH:mm:ss z"
+            if let date = format.date(from: raw) { at = min(at, date) }
+        }
+        if let stamp = header("X-LP-Fetched-At") {
+            guard let ms = Int64(stamp), ms > 0 else { throw WeatherHTTPError.expired }
+            let checked = Date(timeIntervalSince1970: Double(ms) / 1000)
+            guard checked <= now else { throw WeatherHTTPError.expired }
+            at = min(at, checked)
+        } else if state == "hit" {
+            // Legacy hits have no verifiable age. A miss made a new upstream request.
+            throw WeatherHTTPError.expired
+        }
+        guard now.timeIntervalSince(at) < ttl else { throw WeatherHTTPError.expired }
+        return at
     }
 }
 
@@ -171,13 +236,42 @@ public struct OpenMeteoSource: WeatherSource {
     }
 
     public func fetchHourly(at place: Place) async throws -> HourlyWeather {
-        let data = try await loader.load(hourlyRequest(at: place))
-        return try JSONDecoder().decode(OpenMeteoHourlyResponse.self, from: data).hourly.toHourlyWeather()
+        try await hourlyReading(at: place).value
     }
 
-    public func fetchAir(at place: Place) async throws -> [CivilDate: [Int: AirSample]] {
-        let data = try await loader.load(airRequest(at: place))
-        return try JSONDecoder().decode(OpenMeteoAirResponse.self, from: data).hourly.byDay()
+    public func fetchAir(at place: Place) async throws -> AirReadings {
+        try await airReading(at: place).value
+    }
+
+    public func hourlyReading(at place: Place) async throws -> WeatherReading<HourlyWeather> {
+        let data = try await loader.reading(hourlyRequest(at: place), ttl: WeatherLifetime.standard.hourly)
+        let result = try JSONDecoder().decode(OpenMeteoHourlyResponse.self, from: data.value).hourly
+        if data.checkedAt != nil {
+            // Never manufacture layers or humidity in a live forecast.
+            guard result.cloud_cover_low != nil, result.cloud_cover_mid != nil,
+                  result.cloud_cover_high != nil, result.relative_humidity_2m != nil,
+                  result.wind_gusts_10m != nil else { throw WeatherHTTPError.empty }
+        }
+        let hourly = result.toHourlyWeather()
+        try Self.checkCoverage(hourly.time, at: data.checkedAt, place: place)
+        return WeatherReading(value: hourly, checkedAt: data.checkedAt)
+    }
+
+    public func airReading(at place: Place) async throws -> WeatherReading<AirReadings> {
+        let data = try await loader.reading(airRequest(at: place), ttl: WeatherLifetime.standard.air)
+        let result = try JSONDecoder().decode(OpenMeteoAirResponse.self, from: data.value).hourly
+        try Self.checkCoverage(result.time, at: data.checkedAt, place: place)
+        return WeatherReading(value: result.byDay(), checkedAt: data.checkedAt)
+    }
+
+    // Coverage is independent of the model issue time (not provided).
+    private static func checkCoverage(_ times: [String], at stamp: Date?, place: Place) throws {
+        guard let stamp else { return } // Undated local fixtures.
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(identifier: place.zone.identifier) ?? .gmt
+        let c = cal.dateComponents([.year, .month, .day], from: stamp)
+        let day = CivilDate(year: c.year!, month: c.month!, day: c.day!)
+        guard times.contains(where: { WeatherDay.parse($0)?.date == day }) else { throw WeatherHTTPError.empty }
     }
 
     private static func get(_ base: String, _ items: [URLQueryItem]) -> URLRequest {

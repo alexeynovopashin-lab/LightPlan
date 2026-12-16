@@ -326,7 +326,10 @@ extension WeatherDay {
         var hourlyOut: [CivilDate: [Int: HourRecord]] = [:]
         for (date, bucket) in buckets {
             hourlyOut[date] = bucket.byHour
-            let cloud = bucket.cloudCount > 0 ? Sky.jsRound(bucket.cloudSum / Double(bucket.cloudCount)) : 50
+            // The daily means require samples between 08 and 20. Night-only
+            // records still belong to the star window and next midnight.
+            guard bucket.cloudCount > 0 else { continue }
+            let cloud = Sky.jsRound(bucket.cloudSum / Double(bucket.cloudCount))
             let code = bucket.byHour[15]?.code ?? bucket.byHour[12]?.code ?? 0
 
             // Ярусы облаков в час заката — там и решается, каким будет закат.
@@ -395,15 +398,19 @@ extension WeatherDay {
             let dawnQuality: DayQuality = riseHourForFog == nil ? quality
                 : dawnFog ? .fog : dawnPrecip != nil ? .poor : bareDawn.map(SunsetScore.category) ?? sky
 
-            let meanWind = bucket.winds.isEmpty ? 0 : bucket.winds.reduce(0, +) / Double(bucket.winds.count)
-            let meanTemp = bucket.temperatures.isEmpty ? 0 : bucket.temperatures.reduce(0, +) / Double(bucket.temperatures.count)
+            let meanWind = bucket.winds.reduce(0, +) / Double(bucket.winds.count)
+            let meanTemp = bucket.temperatures.reduce(0, +) / Double(bucket.temperatures.count)
             // Ноль длины вектора — не север, а «направления нет»: ветер за
             // день переменился со всех сторон.
             let windDirection: Double? = (bucket.dirX != 0 || bucket.dirY != 0)
                 ? (Sky.deg(atan2(bucket.dirY, bucket.dirX)) + 360).truncatingRemainder(dividingBy: 360)
                 : nil
-            let trend = [16, 17, 18, 19, 20, 21].map { hh in bucket.byHour[hh]?.cloud ?? cloud }
-            let dawnTrend = riseHourForFog.map { h in ((h - 3)...(h + 2)).map { hh in bucket.byHour[hh]?.cloud ?? cloud } }
+            func cloudTrend(_ range: ClosedRange<Int>) -> [Double] {
+                let values = range.compactMap { bucket.byHour[$0]?.cloud }
+                return values.count == range.count ? values : []
+            }
+            let trend = cloudTrend(16...21)
+            let dawnTrend = riseHourForFog.map { h in cloudTrend((h - 3)...(h + 2)) }
 
             days[date] = WeatherDay(
                 quality: quality, cloud: Int(cloud), sunset: sunset, layers: layers,

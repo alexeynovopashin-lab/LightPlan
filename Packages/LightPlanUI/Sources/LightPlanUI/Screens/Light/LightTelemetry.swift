@@ -246,7 +246,7 @@ public struct LightTelemetry: Equatable, Sendable {
             event: event, sunset: sunset, goldenLabel: goldenLabel, golden: golden, light: lexicon.t("sun.\(raw.code.rawValue).light"),
             shadow: lexicon.t("shadow.\(sun.shadowWord(at: t).rawValue)"), sky: sky, wind: wind,
             forecastNote: forecastNote,
-            air: Weather.airWord(air).map { lexicon.t($0.rawValue) },
+            air: weather == nil ? nil : Weather.airWord(air).map { lexicon.t($0.rawValue) },
             next: next, actionSubtitle: actionSubtitle, proGroups: proGroups
         )
     }
@@ -276,8 +276,9 @@ public struct LightTelemetry: Equatable, Sendable {
         guard let weather else { return NextLightInfo(label: label, value: value, trend: nil, trendWord: nil) }
         // 31.6: тренд — к окну события наверху (утром — часы вокруг восхода), а не всегда 16…21.
         let trend = weather.trend(event ?? .sunset)
-        let c0 = trend.first ?? 0
-        let c1 = trend.last ?? 0
+        guard let c0 = trend.first, let c1 = trend.last else {
+            return NextLightInfo(label: label, value: value, trend: nil, trendWord: nil)
+        }
         let trendWord = c1 < c0 - 12 ? lexicon.t("trend.clearing")
             : c1 > c0 + 12 ? lexicon.t("trend.closing") : lexicon.t("trend.same")
         return NextLightInfo(label: label, value: value, trend: trend, trendWord: trendWord)
@@ -356,7 +357,7 @@ public struct LightTelemetry: Equatable, Sendable {
         ])) }
 
         // «Источник» говорит честно, откуда прогноз: сам Open-Meteo, наш сервер или «нет прогноза».
-        let sourceRow = ProRow(label: lexicon.t("pro.source"), value: lexicon.t(Self.sourceKey(weatherStatus)))
+        let sourceRow = ProRow(label: lexicon.t("pro.source"), value: lexicon.t(Self.sourceKey(weather == nil ? .unavailable : weatherStatus)))
         if let weather {
             groups.append(ProGroup(iconName: "cloud", title: lexicon.t("pro.weather"), rows: [
                 ProRow(label: lexicon.t("pro.sky"), value: lexicon.t(weather.skyKey(at: t))),

@@ -117,7 +117,7 @@ struct WeatherForceTests {
         #expect(await source.hourlyCalls == 1)
     }
 
-    @Test("Прогноз просрочен — возврат сети спрашивает сразу, старый держится до ответа")
+    @Test("Прогноз просрочен — возврат сети спрашивает сразу, старый скрыт")
     func networkReturnWithExpiredForecastAsks() async {
         let source = ForceSource(hourly: true)
         let net = FakeNet()
@@ -127,7 +127,7 @@ struct WeatherForceTests {
         await source.set(cloud: 50); await source.hold()
         net.send(false); net.send(true)
         #expect(await until { await source.hourlyCalls == 2 })
-        #expect(store.day(for: june10)?.cloud == 30, "пока новый в пути, на экране старый")
+        #expect(store.day(for: june10) == nil, "пока новый в пути, старый скрыт")
         await source.release()
         #expect(await until { store.day(for: june10)?.cloud == 70 })
     }

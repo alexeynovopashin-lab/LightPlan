@@ -21,21 +21,35 @@ struct WidgetRatedEventTests {
 
     // MARK: Файл
 
-    @Test func anOldRatingWithoutASunriseStillLoadsAndShowsNoSunriseNumber() throws {
+    @Test func legacyFileRetainsAstronomyWithoutTrustingUndatedWeather() throws {
         let old = Data(#"{"place":{"name":"Томск","latitude":56.5,"longitude":85,"zone":"Asia/Tomsk"},"forecast":[{"day":"2026-10-25","score":62,"quality":"good"}]}"#.utf8)
         let f = try #require(WidgetFeed.decode(old))
-        #expect(f.forecast.first?.sunrise == nil && f.forecast.first?.score == 62)
+        #expect(f.forecast.isEmpty)
         let morning = f.frame(at: tsk(5))
         let e = try #require(BraunIdle.ratedEvent(morning))
         #expect(e.kind == .sunrise && e.score == nil && e.quality == nil, "рассвет есть, балла и слова нет — не выдумываем")
         #expect(BraunIdle.ratingWord(morning) == nil)
-        #expect(BraunIdle.ratedEvent(f.frame(at: tsk(14)))?.score == 62, "закат из старого файла читается как раньше")
+        #expect(BraunIdle.ratedEvent(f.frame(at: tsk(14)))?.score == nil)
     }
 
     @Test func theSunriseScoreRoundTrips() {
-        let f = feed()
+        var f = feed()
+        f.forecastDeadline = tsk(15)
         #expect(WidgetFeed.decode(f.encoded()) == f)
         #expect(WidgetFeed.decode(f.encoded())?.forecast.first?.sunrise == 81)
+    }
+
+    @Test func deadlineRemovesAllRatingsButKeepsAstronomy() throws {
+        var f = feed()
+        let end = tsk(15)
+        f.forecastDeadline = end
+        let saved = try #require(WidgetFeed.decode(f.encoded()))
+        #expect(saved.frame(at: end.addingTimeInterval(-1)).rating?.score == 62)
+        let frame = saved.frame(at: end)
+        #expect(frame.rating == nil && frame.tomorrowRating == nil)
+        #expect(frame.ahead.allSatisfy { $0.rating == nil })
+        #expect(frame.day?.sunset != nil)
+        #expect(saved.timeline(from: tsk(14, 25)).dates.contains(end))
     }
 
     // MARK: Правило переключения

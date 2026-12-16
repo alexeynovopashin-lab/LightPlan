@@ -103,7 +103,8 @@ extension AppModel {
         case .notification:
             if let poster = wxPoster {
                 for say in pass.say {
-                    guard let words = weatherWords(say) else { continue }
+                    guard !Task.isCancelled, let shoot = snapshot.sessions.first(where: { $0.id == say.id }),
+                          cardSkySnap(shoot) == say.now, let words = weatherWords(say) else { continue }
                     let a = InstantAlert(id: InstantAlert.weatherId(say.id), sessionId: say.id,
                                          title: words.title, body: words.text)
                     if await poster.deliver(a) { told.append(say) }
@@ -127,9 +128,9 @@ extension AppModel {
         let name = words.clientName(s)
         let who = name.isEmpty ? words.typeName(s) : name
         let text: String
-        if WeatherShift.saysScore(say.was, say.now) {
+        if WeatherShift.saysScore(say.was, say.now), let before = say.was.sunset, let after = say.now.sunset {
             text = lexicon.t(shootsAtDawn(s) ? "wxs.dawnScoreW" : "wxs.scoreW",
-                             ["a": "\(say.was.sunset ?? 0)", "b": "\(say.now.sunset ?? 0)", "who": who])
+                             ["a": "\(before)", "b": "\(after)", "who": who])
         } else {
             text = lexicon.t("wxs.skyW", ["a": lexicon.t("qualCond." + say.was.quality.rawValue).lowercased(),
                                           "b": lexicon.t("qualCond." + say.now.quality.rawValue).lowercased(),
@@ -223,6 +224,10 @@ extension AppModel {
     /// Текст на экране: «И ещё N» — у последнего из показанных (веб `notifTail`, ключ карточки `card.clashMore`).
     public var noticeText: String? {
         guard let n = notices.current else { return nil }
+        if let id = n.sessionId {
+            guard let s = snapshot.sessions.first(where: { $0.id == id }), let current = cardSkySnap(s),
+                  WeatherMemory.read(WeatherMemory.toldKey, in: snapshot)[id] == current else { return nil }
+        }
         let tail = notices.tail
         return tail > 0 ? n.text + " " + lexicon.t("card.clashMore", ["n": "\(tail)"]) : n.text
     }
