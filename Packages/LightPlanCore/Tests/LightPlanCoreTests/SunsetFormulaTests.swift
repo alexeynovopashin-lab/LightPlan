@@ -2,7 +2,7 @@ import Testing
 import Foundation
 @testable import LightPlanCore
 
-/// Формула 31.3 (Алексей 24.12: «Ставим новую»), проверка — `docs/sunset_formula_2026-12-23.md` в Light_Plan.
+/// Формула 31.3 (Алексей 23.12: «Ставим новую»), проверка — `docs/sunset_formula_2026-12-23.md` в Light_Plan.
 struct SunsetFormulaTests {
     private let tomsk = Place(latitude: 56.46, longitude: 84.97, zone: ZoneID(fixedOffsetHours: 7))
 

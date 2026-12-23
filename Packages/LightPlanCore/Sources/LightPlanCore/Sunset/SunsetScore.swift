@@ -1,6 +1,6 @@
 import Foundation
 
-/// Балл заката и рассвета — сердце продукта. `score` — формула 31.3 (слово Алексея 24.12: «Ставим новую»; проверка —
+/// Балл заката и рассвета — сердце продукта. `score` — формула 31.3 (слово Алексея 23.12: «Ставим новую»; проверка —
 /// `docs/sunset_formula_2026-12-23.md` в репозитории Light_Plan); `webScore` — прежняя, порт `sunsetScore` беты, только для сверки
 /// с вебом (`webQuality`, `SunsetScoreParityTests`).
 public enum SunsetScore {
