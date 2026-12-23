@@ -161,7 +161,7 @@ public struct URLSessionLoader: HTTPLoading {
         if let stamp = header("X-LP-Fetched-At") {
             guard let ms = Int64(stamp), ms > 0 else { throw WeatherHTTPError.expired }
             let checked = Date(timeIntervalSince1970: Double(ms) / 1000)
-            guard checked <= now else { throw WeatherHTTPError.expired }
+            // Часы телефона чуть отстают от сервера — не повод бросать ответ: `min` не даст сроку вырасти.
             at = min(at, checked)
         } else if state == "hit" {
             // Legacy hits have no verifiable age. A miss made a new upstream request.

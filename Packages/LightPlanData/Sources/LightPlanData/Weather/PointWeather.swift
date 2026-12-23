@@ -49,14 +49,20 @@ public final class PointWeather {
     public func state(at p: Place) -> State? { current(Self.key(p)) }
 
     public func ask(_ p: Place) {
-        if case .ready = state(at: p) { return }
         let k = Self.key(p)
+        var renewing = false
+        if case .ready = current(k) {
+            guard let at = stamps[k], WeatherLifetime.due(at, at: now(), ttl: lifetime.hourly) else { return }
+            renewing = true
+        }
         guard jobs[k] == nil else { return }
-        timers[k]?.cancel()
-        snapshots[k] = .flying
-        stamps[k] = nil
+        if !renewing {
+            timers[k]?.cancel()
+            snapshots[k] = .flying
+            stamps[k] = nil
+        }
         jobs[k] = Task { [weak self, fetcher] in
-            let got = try? await fetcher.hourlyStamped(at: p)
+            let got = try? await fetcher.hourlyStamped(at: p, force: renewing)
             guard let self else { return }
             jobs[k] = nil
             if let got, WeatherLifetime.valid(got.at, at: now(), ttl: lifetime.hourly) {
@@ -64,18 +70,29 @@ public final class PointWeather {
                 if !built.hourly.isEmpty {
                     stamps[k] = got.at
                     snapshots[k] = .ready(days: built.days, hourly: built.hourly)
-                    schedule(k, delay: got.at.addingTimeInterval(lifetime.hourly).timeIntervalSince(now()))
+                    let left = got.at.addingTimeInterval(lifetime.hourly).timeIntervalSince(now())
+                    schedule(k, delay: left, renewAfter: left - WeatherLifetime.lead(lifetime.hourly))
                     return
                 }
             }
+            // Обновить заранее не вышло, а прежний ответ ещё годен — он остаётся до своего срока.
+            if case .ready = current(k) { return }
             snapshots[k] = .empty
             schedule(k, delay: 180)
         }
     }
 
-    private func schedule(_ k: String, delay: TimeInterval) {
+    /// `renewAfter` — когда напомнить открытым экранам спросить новое; прежний ответ при этом не трогаем.
+    private func schedule(_ k: String, delay: TimeInterval, renewAfter: TimeInterval = 0) {
+        timers[k]?.cancel()
         timers[k] = Task { [weak self] in
-            do { try await Task.sleep(for: .seconds(max(0.001, delay))) } catch { return }
+            var left = delay
+            if renewAfter > 0 {
+                do { try await Task.sleep(for: .seconds(renewAfter)) } catch { return }
+                self?.onExpiry?()
+                left -= renewAfter
+            }
+            do { try await Task.sleep(for: .seconds(max(0.001, left))) } catch { return }
             guard let self else { return }
             timers[k] = nil
             snapshots[k] = .empty

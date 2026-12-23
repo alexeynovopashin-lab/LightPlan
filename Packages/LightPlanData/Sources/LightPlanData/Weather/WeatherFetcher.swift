@@ -10,6 +10,13 @@ public struct WeatherLifetime: Sendable, Equatable {
         self.air = air
     }
 
+    /// Новый ответ спрашиваем за пять минут до конца срока (у коротких сроков — за 1/12):
+    /// старый ещё годен и держится на экране, пока новый в пути.
+    static func due(_ stamp: Date, at now: Date, ttl: TimeInterval) -> Bool {
+        !valid(stamp, at: now, ttl: ttl - lead(ttl))
+    }
+    static func lead(_ ttl: TimeInterval) -> TimeInterval { min(300, ttl / 12) }
+
     static func valid(_ stamp: Date, at now: Date, ttl: TimeInterval) -> Bool {
         stamp <= now && now < stamp.addingTimeInterval(ttl)
     }

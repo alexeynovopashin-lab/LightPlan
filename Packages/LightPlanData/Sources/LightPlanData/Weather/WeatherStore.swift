@@ -210,6 +210,9 @@ public final class WeatherStore {
     private var needsHourly: Bool { hourlyAt.map { !WeatherLifetime.valid($0, at: now(), ttl: lifetime.hourly) } ?? true }
     private var needsAir: Bool { airAt.map { !WeatherLifetime.valid($0, at: now(), ttl: lifetime.air) } ?? true }
 
+    private var dueHourly: Bool { hourlyAt.map { WeatherLifetime.due($0, at: now(), ttl: lifetime.hourly) } ?? true }
+    private var dueAir: Bool { airAt.map { WeatherLifetime.due($0, at: now(), ttl: lifetime.air) } ?? true }
+
     private func start(debounced: Bool, force: Bool = false) {
         refreshTask?.cancel()
         retryTask?.cancel()
@@ -235,7 +238,8 @@ public final class WeatherStore {
         }
         guard !Task.isCancelled, sameSpot(requested) else { return }
         dropExpired()
-        if needsHourly || needsAir {
+        // Пришёл ответ, которому самому скоро срок (кэш прокси), — это пауза повтора, а не круг без остановки.
+        if dueHourly || dueAir {
             scheduleRetry(for: requested)
         } else {
             failures = 0
@@ -243,9 +247,10 @@ public final class WeatherStore {
         }
     }
 
-    /// Всё свежо — следующий вопрос, когда истечёт ближайший срок.
+    /// Всё свежо — следующий вопрос незадолго до ближайшего срока, чтобы прогноз не мигал.
     private func scheduleRefresh(for requested: Place) {
-        let left = [hourlyAt.map { lifetime.hourly - age(of: $0) }, airAt.map { lifetime.air - age(of: $0) }]
+        let left = [hourlyAt.map { lifetime.hourly - WeatherLifetime.lead(lifetime.hourly) - age(of: $0) },
+                    airAt.map { lifetime.air - WeatherLifetime.lead(lifetime.air) - age(of: $0) }]
             .compactMap { $0 }.min() ?? 0
         let delay = Duration.seconds(max(left, 0.001))
         retryTask = Task { [weak self] in
@@ -304,9 +309,9 @@ public final class WeatherStore {
     }
 
     private func loadHourly(for requested: Place, force: Bool) async {
-        guard force || needsHourly else { return }
+        guard force || dueHourly else { return }
         do {
-            let got = try await fetcher.hourlyStamped(at: requested, force: force)
+            let got = try await fetcher.hourlyStamped(at: requested, force: force || hourlyAt != nil)
             guard !Task.isCancelled, sameSpot(requested) else { return }   // место уже другое — ответ не актуален
             rawHourly = got.value
             hourlyAt = got.at
@@ -322,9 +327,9 @@ public final class WeatherStore {
     }
 
     private func loadAir(for requested: Place, force: Bool) async {
-        guard force || needsAir else { return }
+        guard force || dueAir else { return }
         do {
-            let got = try await fetcher.airStamped(at: requested, force: force)
+            let got = try await fetcher.airStamped(at: requested, force: force || airAt != nil)
             guard !Task.isCancelled, sameSpot(requested) else { return }
             air = got.value
             airAt = got.at

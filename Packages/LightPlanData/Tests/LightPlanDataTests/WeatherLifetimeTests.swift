@@ -256,6 +256,57 @@ struct WeatherStoreLifetimeTests {
         #expect(await source.hourlyCalls >= 2)
     }
 
+    @Test("Новый прогноз спрошен до конца срока: пока он в пути, прежний на экране")
+    func renewalStartsBeforeExpiryWithoutABlink() async {
+        let source = Source()
+        let store = WeatherStore(place: a, source: source, debounce: .zero, retryDelays: [.seconds(600)],
+                                 lifetime: WeatherLifetime(hourly: 6))
+        await store.settled()
+        await source.set(bump: 5)
+        await source.hold()
+        var asked = false
+        for _ in 0..<700 where !asked { asked = await source.hourlyCalls == 2; try? await Task.sleep(for: .milliseconds(10)) }
+        #expect(asked)
+        #expect(store.day(for: june10)?.cloud == 20, "прежний прогноз не мигнул")
+        #expect(store.isLive)
+        await source.release()
+        #expect(await until { store.day(for: june10)?.cloud == 25 })
+    }
+
+    @Test("Точка съёмки обновляется заранее: прежний прогноз на месте, сбой его не стирает")
+    func pointRenewsBeforeExpiry() async {
+        let source = Source(), clock = Clock()
+        let points = PointWeather(source: source, now: clock.now)
+        points.ask(a); await points.settled()
+        clock.advance(hour - 301)
+        points.ask(a); await points.settled()
+        #expect(await source.hourlyCalls == 1, "рано — вопроса нет")
+        clock.advance(1)
+        await source.set(hourly: false)
+        points.ask(a)
+        if case .ready = points.state(at: a) {} else { Issue.record("мигнул") }
+        await points.settled()
+        #expect(await source.hourlyCalls == 2)
+        if case .ready = points.state(at: a) {} else { Issue.record("сбой стёр годный прогноз") }
+        await source.set(hourly: true, bump: 8)
+        points.ask(a); await points.settled()
+        clock.advance(300)
+        guard case .ready(let days, _) = points.state(at: a) else { Issue.record("срок не продлён"); return }
+        #expect(days[june10]?.cloud == 28)
+    }
+
+    @Test("Ответ с почти вышедшим сроком не запускает вопросы по кругу")
+    func anAlmostExpiredAnswerDoesNotSpin() async {
+        let clock = Clock()
+        let proxy = CachedProxy(checked: clock.date)
+        clock.advance(hour - 200)
+        let store = WeatherStore(place: a, source: proxy, debounce: .zero, now: clock.now)
+        await store.settled()
+        try? await Task.sleep(for: .milliseconds(200))
+        #expect(await proxy.source.hourlyCalls == 1)
+        #expect(store.isLive)
+    }
+
     @Test("Таймер не плодит вопросов, пока срок не истёк")
     func theTimerStaysQuietBeforeExpiry() async {
         let source = Source()
@@ -296,6 +347,7 @@ struct WeatherHTTPFreshnessTests {
         #expect(try check(hit, age: 10799, ttl: 10800) == now)
         #expect(throws: WeatherHTTPError.expired) { try check(hit, age: 10800, ttl: 10800) }
         #expect(try check(["X-LP-Cache": "miss"]) == now)
+        #expect(try check(["X-LP-Cache": "miss", "X-LP-Fetched-At": "1800000005000"]) == now, "часы телефона отстают на 5 с")
         #expect(try check(["Age": "55"], proxy: false) == now.addingTimeInterval(-55))
     }
 }
