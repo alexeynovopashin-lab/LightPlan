@@ -28,7 +28,7 @@ struct DawnRestTests {
                 }
             }
             let n = time.count
-            return HourlyWeather(time: time, cloud: Array(repeating: 30, count: n), temperature: Array(repeating: 12, count: n),
+            return HourlyWeather(time: time, cloud: Array(repeating: 20, count: n), temperature: Array(repeating: 12, count: n),
                                  windSpeed: Array(repeating: 2, count: n), precipitation: rain, weatherCode: code)
         }
         func fetchAir(at place: Place) async throws -> [CivilDate: [Int: AirSample]] {

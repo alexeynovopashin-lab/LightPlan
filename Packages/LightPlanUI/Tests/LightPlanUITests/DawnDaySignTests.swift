@@ -7,7 +7,7 @@ import LightPlanDomain
 
 /// 31.5б (Алексей 18.11 «Да, все «б»», DECISIONS 18.11): знак дня до полудня — по небу рассвета, после — по небу заката;
 /// тревога «прогноз сменился» у утренней съёмки следит за рассветом. Прогноз: каждое утро дождь 03–09 ч (окно рассвета ±2 ч у
-/// восхода ≈ 06 ч), вечер сухой, облачность 30 %. Только API, что было на `eeb05848`: на старом коде набор падает проверками.
+/// восхода ≈ 06 ч), вечер сухой, облачность 20 %. Только API, что было на `eeb05848`: на старом коде набор падает проверками.
 @MainActor
 struct DawnDaySignTests {
 
@@ -24,7 +24,7 @@ struct DawnDaySignTests {
                 }
             }
             let n = time.count
-            return HourlyWeather(time: time, cloud: Array(repeating: 30, count: n), temperature: Array(repeating: 12, count: n),
+            return HourlyWeather(time: time, cloud: Array(repeating: 20, count: n), temperature: Array(repeating: 12, count: n),
                                  windSpeed: Array(repeating: 2, count: n), precipitation: rain, weatherCode: code)
         }
         func fetchAir(at place: Place) async throws -> [CivilDate: [Int: AirSample]] { [:] }

@@ -15,8 +15,8 @@ struct DawnRest6bTests {
     /// Облачность `night` в часы 21…5, `rest` — в остальные; `southRain` — дождь 15…21 ч там, где широта ниже 52° (место съёмки
     /// южнее Москвы), у Москвы сухо.
     struct Sky: WeatherSource {
-        var night: Double = 30
-        var rest: Double = 30
+        var night: Double = 20
+        var rest: Double = 20
         var southRain = false
         let first = CivilDate(year: 2026, month: 8, day: 1)
         func fetchHourly(at place: Place) async throws -> HourlyWeather {
