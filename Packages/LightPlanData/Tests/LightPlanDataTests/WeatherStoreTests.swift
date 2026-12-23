@@ -149,7 +149,7 @@ struct WeatherStoreTests {
         // Балл посчитан с поправкой на дым, а не как «чистое небо»: без ярусов
         // mid/high (`hour()` не задаёт их) закладка та же, что у buildWx —
         // low = облачность, mid и high — ноль.
-        let bare = SunsetScore.score(low: 5, mid: 0, high: 0, humidity: 50)
+        let bare = SunsetScore.score(low: 5, mid: 0, high: 0)
         #expect(store.day(for: date)?.sunset != nil)
         #expect(store.day(for: date)!.sunset! < bare)
     }

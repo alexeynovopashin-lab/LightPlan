@@ -22,9 +22,25 @@ public struct HourRecord: Sendable, Equatable {
     public let windGusts: Double?
     /// Осадки за час, мм (31.2: окно осадков вокруг заката и выбранного момента, `WeatherDay.wet`). Веб их по часам не хранит.
     public let precipitation: Double
+    /// Средние низкие облака на 50, 100 и 150 км к закату и к рассвету в этот час, % (31.3). `nil` — ответа нет.
+    public let lowToSunset: Double?
+    public let lowToSunrise: Double?
+
+    /// Низкие облака, которые мешают свету события, — то же число, что в балле.
+    public func effectiveLow(_ event: SkyEvent) -> Double {
+        SunsetScore.effectiveLow(low, horizon: event == .dawn ? lowToSunrise : lowToSunset)
+    }
+
+    /// Балл неба этого часа как заката или рассвета.
+    func score(_ event: SkyEvent, air: AirSample? = nil) -> Int {
+        SunsetScore.score(low: low, horizon: event == .dawn ? lowToSunrise : lowToSunset, mid: mid, high: high, air: air)
+    }
 
     public init(cloud: Double, code: Int, temperature: Double, low: Double, mid: Double, high: Double,
-                humidity: Double, windSpeed: Double, windDirection: Double?, windGusts: Double?, precipitation: Double = 0) {
+                humidity: Double, windSpeed: Double, windDirection: Double?, windGusts: Double?, precipitation: Double = 0,
+                lowToSunset: Double? = nil, lowToSunrise: Double? = nil) {
+        self.lowToSunset = lowToSunset
+        self.lowToSunrise = lowToSunrise
         self.precipitation = precipitation
         self.cloud = cloud
         self.code = code
@@ -60,6 +76,9 @@ public struct HourlyWeather: Sendable, Equatable {
     public let windGusts: [Double]?
     public let precipitation: [Double]
     public let weatherCode: [Int]
+    /// Низкие облака к закату и к рассвету (31.3), той же длины, что `time`; `nil` — ответа нет (весь ряд или час).
+    public var lowToSunset: [Double?]?
+    public var lowToSunrise: [Double?]?
 
     public init(time: [String], cloud: [Double], cloudLow: [Double]? = nil, cloudMid: [Double]? = nil,
                 cloudHigh: [Double]? = nil, humidity: [Double]? = nil, temperature: [Double],
@@ -317,7 +336,8 @@ extension WeatherDay {
                 low: hourly.cloudLow?[i] ?? cloud, mid: hourly.cloudMid?[i] ?? 0, high: hourly.cloudHigh?[i] ?? 0,
                 humidity: hourly.humidity?[i] ?? 50, windSpeed: hourly.windSpeed[i],
                 windDirection: hourly.windDirection?[i], windGusts: hourly.windGusts?[i],
-                precipitation: hourly.precipitation[i])
+                precipitation: hourly.precipitation[i],
+                lowToSunset: hourly.lowToSunset?[i], lowToSunrise: hourly.lowToSunrise?[i])
             if hour >= 5 && hour <= 9 && isFog(code: code) { bucket.fogMorning = true }
             buckets[date] = bucket
         }
@@ -337,15 +357,16 @@ extension WeatherDay {
             var sunset: Int?
             var layers: HourRecord?
             var bareForQuality: Int?
+            var webBare: Int?
             var setHourForWet: Int?
             if let setMinutes = sun.set {
                 let setHour = Int(min(23, max(0, Sky.jsRound(setMinutes / 60))))
                 setHourForWet = setHour
                 if let lay = Weather.nearHour(bucket.byHour, setHour) {
-                    let bare = SunsetScore.score(low: lay.low, mid: lay.mid, high: lay.high, humidity: lay.humidity)
+                    let bare = lay.score(.sunset)
+                    webBare = SunsetScore.webScore(low: lay.low, mid: lay.mid, high: lay.high, humidity: lay.humidity)
                     let atSunset = Weather.nearHour(air[date] ?? [:], setHour)
-                    sunset = SunsetScore.score(low: lay.low, mid: lay.mid, high: lay.high,
-                                                humidity: lay.humidity, air: atSunset)
+                    sunset = lay.score(.sunset, air: atSunset)
                     layers = lay
                     bareForQuality = bare
                 }
@@ -360,9 +381,8 @@ extension WeatherDay {
                 let riseHour = Int(min(23, max(0, Sky.jsRound(riseMinutes / 60))))
                 riseHourForFog = riseHour
                 if let lay = Weather.nearHour(bucket.byHour, riseHour) {
-                    sunrise = SunsetScore.score(low: lay.low, mid: lay.mid, high: lay.high, humidity: lay.humidity,
-                                                 air: Weather.nearHour(air[date] ?? [:], riseHour))
-                    bareDawn = SunsetScore.score(low: lay.low, mid: lay.mid, high: lay.high, humidity: lay.humidity)
+                    sunrise = lay.score(.dawn, air: Weather.nearHour(air[date] ?? [:], riseHour))
+                    bareDawn = lay.score(.dawn)
                     dawnLayers = lay
                 }
             }
@@ -374,7 +394,7 @@ extension WeatherDay {
                 webQuality = .fog
             } else if wetDay {
                 webQuality = .poor
-            } else if let bare = bareForQuality {
+            } else if let bare = webBare {
                 webQuality = SunsetScore.category(bare)
             } else {
                 webQuality = SunsetScore.deriveQuality(cloud: cloud, code: code,

@@ -32,8 +32,8 @@ struct SunriseScoreTests {
         let clear = (low: 0.0, mid: 45.0, high: 50.0, hum: 40.0)
         let h = hourly(on: day, special: [rh: clear])
         let d = try #require(WeatherDay.buildDays(from: h, place: tomsk).days[day])
-        #expect(d.sunrise == SunsetScore.score(low: 0, mid: 45, high: 50, humidity: 40) && d.sunrise == 100, "ясный рассвет: \(String(describing: d.sunrise))")
-        #expect(d.sunset == SunsetScore.score(low: 90, mid: 0, high: 0, humidity: 80), "закат — на своём часе, глухом: \(String(describing: d.sunset))")
+        #expect(d.sunrise == SunsetScore.score(low: 0, mid: 45, high: 50) && d.sunrise == 100, "ясный рассвет: \(String(describing: d.sunrise))")
+        #expect(d.sunset == SunsetScore.score(low: 90, mid: 0, high: 0), "закат — на своём часе, глухом: \(String(describing: d.sunset))")
         #expect(d.sunrise != d.sunset && rh != sh)
     }
 
@@ -43,7 +43,7 @@ struct SunriseScoreTests {
         let clean = try #require(WeatherDay.buildDays(from: h, place: tomsk).days[day]?.sunrise)
         let smoky = [day: [rh: AirSample(aod: 0.8, dust: nil)]]
         let withAir = try #require(WeatherDay.buildDays(from: h, place: tomsk, air: smoky).days[day]?.sunrise)
-        #expect(withAir == SunsetScore.score(low: 0, mid: 45, high: 50, humidity: 40, air: AirSample(aod: 0.8, dust: nil)) && withAir < clean, "дымка гасит рассвет: \(withAir) против \(clean)")
+        #expect(withAir == SunsetScore.score(low: 0, mid: 45, high: 50, air: AirSample(aod: 0.8, dust: nil)) && withAir < clean, "дымка гасит рассвет: \(withAir) против \(clean)")
     }
 
     @Test func noForecastForTheHourMeansNoNumber() throws {

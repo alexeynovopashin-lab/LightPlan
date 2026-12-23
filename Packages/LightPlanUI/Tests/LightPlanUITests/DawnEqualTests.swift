@@ -7,7 +7,7 @@ import LightPlanData
 /// 31.5 «Рассвет наравне с закатом» (Алексей 18.11: «закаты и рассветы равнозначны по значению»; «до конца рассвета не переключаемся
 /// на закат… после окончания рассвета (рассветный золотой час тоже учитываем), переключаемся на расчет заката для того же дня»).
 /// Томск 18.11.2026 — `Fixtures/open_meteo_tomsk_2026-11-18.json` (архив прогнозов Open-Meteo того дня): облачная ночь, утром только
-/// перистые 41–48 % — рассвет 61 «с цветом»; к закату чисто — 28 «спокойный». Восход 09:05, утренний золотой час 08:38–10:12, закат 17:05.
+/// перистые 41–48 % — рассвет 70 «с цветом»; к закату чисто — 33 «спокойный». Восход 09:05, утренний золотой час 08:38–10:12, закат 17:05.
 /// Тест собран только из того, что было и на main (`buildDays`, `LightTelemetry.build`: `sunset.word`, `golden`, `proGroups`), — на старом
 /// коде он падает проверками, а не сборкой. Новое API (`event`, `goldenLabel`, дата) — в `DawnEqualDatedTests`.
 @Suite(.enabled(if: catalogCompiled, "каталог не скомпилирован: запускать через xcodebuild test"))
@@ -35,10 +35,10 @@ struct DawnEqualTests {
     @Test("09:21 — верх о рассвете: слово рассвета у дуги, строка — восход и утренний золотой час")
     func morningIsAboutTheDawn() async throws {
         let w = try await Self.weather()
-        #expect(w.sunrise == 61 && w.sunset == 28)
+        #expect(w.sunrise == 70 && w.sunset == 33)
         let t = Self.light(at: 9 * 60 + 21, w)
-        #expect(t.sunset.word == Self.lexicon.t("sunsetS.color"))          // 61 — «с цветом» (main: «спокойный», закат 28)
-        #expect(t.sunset.text == "с цветом · 61 / 100")
+        #expect(t.sunset.word == Self.lexicon.t("sunsetS.color"))          // 70 — «с цветом» (закат 33 — «спокойный»)
+        #expect(t.sunset.text == "с цветом · 70 / 100")
         #expect(t.golden == "09:05 · золотой 08:38–10:12")                 // main: «15:58 – 17:32 · до заката 17:05»
         // До самого конца утреннего золотого часа — рассвет.
         #expect(Self.light(at: 10 * 60 + 11, w).sunset.word == Self.lexicon.t("sunsetS.color"))
@@ -51,7 +51,7 @@ struct DawnEqualTests {
         for t: Minutes in [720, 1025, 1380] {
             let l = Self.light(at: t, w)
             #expect(l.sunset.word == Self.lexicon.t("sunsetS.calm"))
-            #expect(l.sunset.text == "спокойный · 28 / 100")
+            #expect(l.sunset.text == "спокойный · 33 / 100")
             #expect(l.golden == "17:05 · золотой 15:58–17:32")
         }
     }
@@ -68,11 +68,11 @@ struct DawnEqualTests {
         #expect(morning.map(\.title) == [dawnTitle, setTitle])
         #expect(noon.map(\.title) == [setTitle, dawnTitle])
         let dawn = try #require(morning.first)
-        #expect(dawn.rows.first?.value == "61 / 100 · рассвет с цветом")
+        #expect(dawn.rows.first?.value == "70 / 100 · рассвет с цветом")
         #expect(dawn.rows.map(\.value).contains("41% · подсветка до восхода"))
         #expect(dawn.rows.last?.value == "91%")
         #expect(dawn.swatch?.word == "рассвет с цветом")
-        #expect(morning.last?.rows.first?.value == "28 / 100 · спокойный закат")
+        #expect(morning.last?.rows.first?.value == "33 / 100 · спокойный закат")
         #expect(morning.last?.rows.last?.value == "83%")
         // Окна неба разные — у каждого свой час.
         #expect(dawn.swatch?.palette != morning.last?.swatch?.palette)

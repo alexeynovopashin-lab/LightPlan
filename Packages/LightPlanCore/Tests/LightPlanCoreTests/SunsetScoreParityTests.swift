@@ -18,7 +18,7 @@ struct SunsetScoreParityTests {
             for mid in axis {
                 for high in axis {
                     for hum in axis {
-                        let got = SunsetScore.score(low: Double(low), mid: Double(mid), high: Double(high),
+                        let got = SunsetScore.webScore(low: Double(low), mid: Double(mid), high: Double(high),
                                                      humidity: Double(hum))
                         let want = f.scores[i]
                         if got != want {
@@ -42,7 +42,7 @@ struct SunsetScoreParityTests {
         var failures = 0
         for row in f.air {
             let air = row.aod.map { AirSample(aod: $0, dust: nil) }
-            let got = SunsetScore.score(low: Double(row.low), mid: Double(row.mid), high: Double(row.high),
+            let got = SunsetScore.webScore(low: Double(row.low), mid: Double(row.mid), high: Double(row.high),
                                          humidity: Double(row.hum), air: air)
             if got != row.score {
                 failures += 1

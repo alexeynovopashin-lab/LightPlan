@@ -31,14 +31,14 @@ struct DawnEqualCoreTests {
         let sun = SolarDay(date: Self.date, place: Self.tomsk)
         let rise = try #require(sun.rise), set = try #require(sun.set)
         #expect(Int((rise / 60).rounded()) == 9 && Int((set / 60).rounded()) == 17)
-        // Час восхода (9 ч): перистые 41 %, ни нижнего, ни среднего, влажность 91 % → 30 + 45·0,914 + 25·0,105 − 12,6 = 61.
+        // Час восхода (9 ч): перистые 41 %, ни нижнего, ни среднего → 30 + 45·0,82 + 25·0,105 = 70 (31.3: влажность не в счёт).
         let dawn = try #require(w.dawnLayers)
         #expect(dawn.high == 41 && dawn.mid == 0 && dawn.low == 0 && dawn.humidity == 91)
-        #expect(w.sunrise == 61)
+        #expect(w.sunrise == 70)
         #expect(w.dawnQuality == .good && w.dawnPrecip == nil && !w.dawnFog)
-        // Час заката (17 ч): чистое небо, 83 % → 30 + 45·0,062 + 25·0,105 − 7,8 = 28 — «спокойный», не «с цветом».
-        #expect(w.layers?.high == 0 && w.sunset == 28 && w.quality == .plain)
-        #expect(w.score(.dawn) == 61 && w.score(.sunset) == 28)
+        // Час заката (17 ч): чистое небо → 30 + 25·0,105 = 33 — «спокойный», не «с цветом».
+        #expect(w.layers?.high == 0 && w.sunset == 33 && w.quality == .plain)
+        #expect(w.score(.dawn) == 70 && w.score(.sunset) == 33)
         #expect(w.layers(.dawn) == w.dawnLayers && w.layers(.sunset) == w.layers)
     }
 

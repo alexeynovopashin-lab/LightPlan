@@ -53,6 +53,56 @@ struct OpenMeteoHourlyResponse: Decodable {
         let weather_code: [Int?]
     }
     let hourly: Hourly
+    /// Смещение местного времени ряда от GMT — одно на весь ответ. Нужно, чтобы свести его с точками у горизонта (31.3).
+    let utc_offset_seconds: Int?
+}
+
+/// Низкие облака точек к закату и рассвету (31.3): Open-Meteo отвечает списком, по ответу на точку, время — GMT.
+struct OpenMeteoHorizonResponse: Decodable {
+    struct Hourly: Decodable {
+        let time: [String]
+        let cloud_cover_low: [Double?]
+    }
+    let hourly: Hourly
+}
+
+/// Среднее по точкам на каждый час GMT; часа нет хотя бы у одной точки — его нет вовсе.
+struct HorizonLow: Sendable {
+    var sunset: [String: Double] = [:]
+    var sunrise: [String: Double] = [:]
+
+    init(_ answers: [OpenMeteoHorizonResponse], points: HorizonPoints) throws {
+        guard !answers.isEmpty, answers.count == points.all.count else { throw WeatherHTTPError.empty }
+        func mean(_ part: ArraySlice<OpenMeteoHorizonResponse>) -> [String: Double] {
+            guard let first = part.first else { return [:] }
+            var out: [String: Double] = [:]
+            for (i, time) in first.hourly.time.enumerated() {
+                let values = part.compactMap { p -> Double? in
+                    guard i < p.hourly.time.count, p.hourly.time[i] == time, i < p.hourly.cloud_cover_low.count else { return nil }
+                    return p.hourly.cloud_cover_low[i]
+                }
+                if values.count == part.count { out[time] = values.reduce(0, +) / Double(values.count) }
+            }
+            return out
+        }
+        sunset = mean(answers.prefix(points.sunset.count))
+        sunrise = mean(answers.dropFirst(points.sunset.count))
+    }
+
+    /// Час GMT для местного часа ряда; получасовые пояса — к ближайшему часу.
+    static func utcKey(_ local: String, offset: Int) -> String? {
+        guard let (date, hour) = WeatherDay.parse(local) else { return nil }
+        let h = Int((Double(hour) - Double(offset) / 3600).rounded())
+        let days = Int((Double(h) / 24).rounded(.down))
+        let d = date.adding(days: days)
+        return String(format: "%04d-%02d-%02dT%02d:00", d.year, d.month, d.day, h - days * 24)
+    }
+
+    func fill(_ w: inout HourlyWeather, offset: Int) {
+        let keys = w.time.map { Self.utcKey($0, offset: offset) }
+        w.lowToSunset = keys.map { $0.flatMap { sunset[$0] } }
+        w.lowToSunrise = keys.map { $0.flatMap { sunrise[$0] } }
+    }
 }
 
 extension OpenMeteoHourlyResponse.Hourly {
@@ -198,9 +248,68 @@ public struct OpenMeteoSource: WeatherSource {
     private let endpoint: Endpoint
     private let loader: any HTTPLoading
 
+    /// Сколько ждать облака у горизонта после того, как сам прогноз уже пришёл. Не успели — балл по облакам над местом.
+    static let horizonGrace: Duration = .seconds(2)
+
     public init(endpoint: Endpoint = .direct, loader: any HTTPLoading = URLSessionLoader()) {
         self.endpoint = endpoint
         self.loader = loader
+    }
+
+    static func horizonPoints(at place: Place, now: Date = Date()) -> HorizonPoints {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = .gmt   // для азимута день в день не важен
+        let c = cal.dateComponents([.year, .month, .day], from: now)
+        let day = CivilDate(year: c.year!, month: c.month!, day: c.day!)
+        let middle = HorizonPoints(place: place, date: day.adding(days: 5))
+        // У края полярного дня или ночи в середине окна заката может не быть, а сегодня он есть.
+        return middle.all.isEmpty ? HorizonPoints(place: place, date: day) : middle
+    }
+
+    func horizonRequest(_ points: HorizonPoints) -> URLRequest {
+        let lat = points.all.map { String(format: "%.1f", $0.latitude) }
+        let lon = points.all.map { String(format: "%.1f", $0.longitude) }
+        switch endpoint {
+        case .direct:
+            return Self.get("https://api.open-meteo.com/v1/forecast", [
+                URLQueryItem(name: "latitude", value: lat.joined(separator: ",")),
+                URLQueryItem(name: "longitude", value: lon.joined(separator: ",")),
+                URLQueryItem(name: "hourly", value: "cloud_cover_low"),
+                URLQueryItem(name: "forecast_days", value: "16"),
+                URLQueryItem(name: "past_days", value: "5"),
+                URLQueryItem(name: "timezone", value: "GMT"),
+            ])
+        case .proxy(let url, let key):
+            var request = Self.get(url.absoluteString, [
+                URLQueryItem(name: "kind", value: "horizon"),
+                URLQueryItem(name: "lat", value: lat.joined(separator: ",")),
+                URLQueryItem(name: "lon", value: lon.joined(separator: ",")),
+            ])
+            request.setValue(key, forHTTPHeaderField: "X-LP-Key")
+            return request
+        }
+    }
+
+    /// `nil` — точек нет, сеть или сервер не ответили: прогноз от этого не страдает.
+    private func horizonReading(at place: Place) async -> WeatherReading<HorizonLow>? {
+        let points = Self.horizonPoints(at: place)
+        guard !points.all.isEmpty,
+              let data = try? await loader.reading(horizonRequest(points), ttl: WeatherLifetime.standard.hourly),
+              let answers = try? JSONDecoder().decode([OpenMeteoHorizonResponse].self, from: data.value),
+              let low = try? HorizonLow(answers, points: points) else { return nil }
+        return WeatherReading(value: low, checkedAt: data.checkedAt)
+    }
+
+    /// Ответ, если он успел за `horizonGrace`; опоздавший запрос отменяется.
+    private static func soon(_ ask: Task<WeatherReading<HorizonLow>?, Never>) async -> WeatherReading<HorizonLow>? {
+        await withTaskGroup(of: WeatherReading<HorizonLow>?.self) { group in
+            group.addTask { await ask.value }
+            group.addTask { try? await Task.sleep(for: horizonGrace); return nil }
+            let first = await group.next() ?? nil
+            ask.cancel()
+            group.cancelAll()
+            return first
+        }
     }
 
     func hourlyRequest(at place: Place) -> URLRequest {
@@ -244,17 +353,26 @@ public struct OpenMeteoSource: WeatherSource {
     }
 
     public func hourlyReading(at place: Place) async throws -> WeatherReading<HourlyWeather> {
+        let ask = Task { await horizonReading(at: place) }
+        defer { ask.cancel() }
         let data = try await loader.reading(hourlyRequest(at: place), ttl: WeatherLifetime.standard.hourly)
-        let result = try JSONDecoder().decode(OpenMeteoHourlyResponse.self, from: data.value).hourly
+        let response = try JSONDecoder().decode(OpenMeteoHourlyResponse.self, from: data.value)
+        let result = response.hourly
         if data.checkedAt != nil {
             // Never manufacture layers or humidity in a live forecast.
             guard result.cloud_cover_low != nil, result.cloud_cover_mid != nil,
                   result.cloud_cover_high != nil, result.relative_humidity_2m != nil,
                   result.wind_gusts_10m != nil else { throw WeatherHTTPError.empty }
         }
-        let hourly = result.toHourlyWeather()
+        var hourly = result.toHourlyWeather()
         try Self.checkCoverage(hourly.time, at: data.checkedAt, place: place)
-        return WeatherReading(value: hourly, checkedAt: data.checkedAt)
+        guard let offset = response.utc_offset_seconds, let low = await Self.soon(ask) else {
+            return WeatherReading(value: hourly, checkedAt: data.checkedAt)
+        }
+        low.value.fill(&hourly, offset: offset)
+        // Балл не свежее самой старой из двух частей.
+        let at = [data.checkedAt, low.checkedAt].compactMap { $0 }.min()
+        return WeatherReading(value: hourly, checkedAt: at)
     }
 
     public func airReading(at place: Place) async throws -> WeatherReading<AirReadings> {

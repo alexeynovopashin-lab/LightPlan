@@ -1,8 +1,8 @@
 import Foundation
 
-/// Закатный балл — сердце продукта (порт `sunsetScore`, `scoreCat`, `deriveQ`
-/// беты). Три яруса облаков и влажность в час заката; аэрозоль — поправка
-/// поверх, не слагаемое (§ 4.6, 5.1 плана).
+/// Балл заката и рассвета — сердце продукта. `score` — формула 31.3 (слово Алексея 24.12: «Ставим новую»; проверка —
+/// `docs/sunset_formula_2026-12-23.md` в репозитории Light_Plan); `webScore` — прежняя, порт `sunsetScore` беты, только для сверки
+/// с вебом (`webQuality`, `SunsetScoreParityTests`).
 public enum SunsetScore {
     /// Колокол Гаусса, пик в `c`, ширина `w` (веб `bell`).
     static func bell(_ x: Double, _ c: Double, _ w: Double) -> Double {
@@ -10,7 +10,28 @@ public enum SunsetScore {
         return exp(-z * z)
     }
 
-    /// Низкий ярус (0–2 км) — блокиратор: закрывает горизонт, свет не
+    /// Формула 31.3, одна для заката и рассвета:
+    /// - сплошной верхний ярус — не штраф: до 50 % экран растёт, дальше держится (у веба 100 % гасили небо, как пустота);
+    /// - низкие облака судятся по окну у горизонта (`effectiveLow`), а не только над головой;
+    /// - влажность в балл не входит (на 354 снимках не помогла).
+    /// Аэрозоль — прежняя поправка поверх (в проверке 31.3 не участвовал).
+    /// `horizon` — средние низкие облака на 50, 100 и 150 км к солнцу; `nil` — их нет, судим по низким над местом.
+    public static func score(low: Double, horizon: Double? = nil, mid: Double, high: Double, air: AirSample? = nil) -> Int {
+        let canvas = 30 + min(1, high / 50) * 45 + bell(mid, 45, 30) * 25
+        return finish(canvas * gap(effectiveLow(low, horizon: horizon)), air: air)
+    }
+
+    /// Низкие облака, которые мешают свету: меньшее из «над местом» и «к солнцу» (с третью низких над местом — они закрывают вид).
+    public static func effectiveLow(_ low: Double, horizon: Double?) -> Double {
+        guard let horizon else { return low }
+        return min(low, horizon + 0.3 * low)
+    }
+
+    private static func gap(_ low: Double) -> Double {
+        low <= 20 ? 1.0 : low >= 70 ? 0.05 : 1 - (low - 20) / 50 * 0.95
+    }
+
+    /// Прежняя формула (веб `sunsetScore`). Низкий ярус (0–2 км) — блокиратор: закрывает горизонт, свет не
     /// пробьётся выше. Средний (2–7 км) — текстура: объём, лиловый и
     /// оранжевый. Верхний (>7 км) — экран: перистые держат afterglow. Влажность
     /// — дымка (рассеяние Ми), гасит чистый цвет. Аэрозоль красит уже имеющийся
@@ -18,13 +39,17 @@ public enum SunsetScore {
     ///
     /// Порядок операций как в JS: `Math.round`, затем зажим в 0…100 — не
     /// наоборот, число выходит за оба края по дороге.
-    public static func score(low: Double, mid: Double, high: Double, humidity: Double, air: AirSample? = nil) -> Int {
+    public static func webScore(low: Double, mid: Double, high: Double, humidity: Double, air: AirSample? = nil) -> Int {
         let hi = bell(high, 50, 30)
         let mdBell = bell(mid, 45, 30)
         let canvas = 30 + hi * 45 + mdBell * 25
-        let gap = low <= 20 ? 1.0 : low >= 70 ? 0.05 : 1 - (low - 20) / 50 * 0.95
-        var s = canvas * gap
+        var s = canvas * gap(low)
         if humidity > 70 { s -= (humidity - 70) * 0.6 }
+        return finish(s, air: air)
+    }
+
+    private static func finish(_ value: Double, air: AirSample?) -> Int {
+        var s = value
         if let aod = air?.aod, aod.isFinite {
             if aod <= 0.35 {
                 s += 10 * bell(aod * 100, 15, 14)

@@ -38,8 +38,8 @@ public struct SkyPalette: Sendable, Equatable {
         // Чем ниже балл, тем ближе к свинцу; влажность добавляет дымки
         let wash = clamp((L.humidity - 65) / 45, 0, 0.45)
         let life = clamp(s * 1.15, 0, 1) * (1 - wash * 0.6)
-        // Верхний и средний ярусы работают, только если нижний не закрыл горизонт
-        let gap = clamp(1 - L.low / 70, 0, 1)
+        // Верхний и средний ярусы работают, только если нижний не закрыл горизонт (31.3: окно у горизонта — то же, что в балле)
+        let gap = clamp(1 - L.effectiveLow(event) / 70, 0, 1)
         let shares = Shares(zenith: 0.35 + life * 0.4, high: life * clamp(L.high / 55, 0.25, 1) * gap,
                             mid: life * clamp(L.mid / 55, 0.3, 1) * gap, horizon: life * gap)
         zenith = mixDead(Self.zenithStop, shares.zenith)

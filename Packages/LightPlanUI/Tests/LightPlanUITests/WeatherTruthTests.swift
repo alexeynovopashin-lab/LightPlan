@@ -56,7 +56,7 @@ struct WeatherTruthTests {
         // Балл заката — ярусы часа заката (17 ч, балл 0), осадки ночи его не трогают.
         let set = try #require(SolarDay(date: Self.date, place: Self.tomsk).set)
         let lay = try #require(Weather.nearHour(try await Self.hours(), Int((set / 60).rounded())))
-        #expect(w.sunset == SunsetScore.score(low: lay.low, mid: lay.mid, high: lay.high, humidity: lay.humidity))
+        #expect(w.sunset == SunsetScore.score(low: lay.low, mid: lay.mid, high: lay.high))
         // Категория дня (полоса дней, карточка, виджеты) — по окну заката: сухо, значит «плохо» только от облаков, не от снега ночью.
         #expect(w.quality == SunsetScore.category(w.sunset ?? -1))
     }
