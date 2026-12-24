@@ -105,6 +105,8 @@ struct PlannerLooseEndsTests {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("lp-probe-\(UUID().uuidString).json")
         ShotProbe.shared.start(report: url, screen: .planner)
         try await Task.sleep(for: .milliseconds(500))
+        // В полном наборе запись опаздывает за очередью главного актора: ждём файл, а не полсекунды (31.3б; дважды красный 24.12).
+        for _ in 0..<95 where !FileManager.default.fileExists(atPath: url.path) { try await Task.sleep(for: .milliseconds(100)) }
         struct Report: Decodable { var nodes: [String: Node] }
         return try JSONDecoder().decode(Report.self, from: Data(contentsOf: url)).nodes
     }
