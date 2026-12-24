@@ -307,13 +307,21 @@ public struct WishSky: Sendable, Equatable {
     /// До 31.6б «Звёзды» судились небом заката (`quality`).
     public var nightSky: DayQuality?
 
+    /// Погода по облакам у заката и рассвета (31.3б): ею судятся «Ясно», «Облачно», «Туман», «Осадки» и облака под «Луной».
+    /// `nil` — не дали: по-старому, категорией балла (`shootSky`).
+    public var kind: WeatherKind?
+    public var dawnKind: WeatherKind?
+    public var shootKind: WeatherKind? { atDawn ? (dawnKind ?? kind) : kind }
+
     /// Небо самой съёмки: рассвета у утренней, заката у остальных.
     public var shootSky: DayQuality? { atDawn ? (dawnQuality ?? quality) : quality }
 
     public init(quality: DayQuality?, sunsetScore: Int?, astroNight: Bool, moonLevel: Int?,
                 moonPercent: Int?, moonFraction: Double, shootMoon: ShootMoon? = nil, dawnFog: Bool = false,
                 sunriseScore: Int? = nil, dawnQuality: DayQuality? = nil, atDawn: Bool = false,
-                nightSky: DayQuality? = nil) {
+                nightSky: DayQuality? = nil, kind: WeatherKind? = nil, dawnKind: WeatherKind? = nil) {
+        self.kind = kind
+        self.dawnKind = dawnKind
         self.atDawn = atDawn
         self.nightSky = nightSky
         self.dawnFog = dawnFog
@@ -361,6 +369,8 @@ public struct WishClash: Sendable, Equatable {
     public var params: [String: String]
     /// Слово неба в тексте: `qualSky.<q>` строчными.
     public var sky: DayQuality?
+    /// Погода по облакам (31.3б); есть — слово берётся из неё, а не из `sky`.
+    public var kind: WeatherKind?
     /// Слово пожелания в тексте: `wish.<w>` строчными.
     public var wish: Wish?
     /// «Луна» (30г.12): луны в съёмку нет — плашка говорит словами строки карточки (`moonNear` / `moonNone`).
@@ -373,6 +383,17 @@ public struct WishClash: Sendable, Equatable {
 public enum WishCheck {
     /// Чего ждёт пожелание от неба (веб `WANT`).
     static let want: [Wish: DayQuality] = [.clear: .excellent, .cloudy: .good, .fog: .fog]
+
+    /// Сбылась ли погода пожелания (31.3б). Сплошные облака — тоже «Облачно»; снег — тоже «Осадки».
+    public static func meets(_ w: Wish, _ k: WeatherKind, dawnFog: Bool) -> Bool {
+        switch w {
+        case .clear: k == .clear
+        case .cloudy: k == .cloudy || k == .overcast
+        case .fog: k == .fog || dawnFog
+        case .rain: k.isWet
+        default: true
+        }
+    }
 
     /// Сходится ли пожелание с прогнозом (веб `wishCheck`). `nil` — сходится.
     public static func check(_ w: Wish, sky: WishSky, city: Bool) -> WishClash? {
@@ -402,6 +423,7 @@ public enum WishCheck {
             } else if dq == .poor { return WishClash(key: "noSunrise", params: [:], sky: dq) }
             return nil
         case .rain:
+            if let k = sky.shootKind { return k.isWet ? nil : WishClash(key: "noRain", params: [:], kind: k) }
             guard let q = sky.shootSky else { return nil }
             return q != .poor ? WishClash(key: "noRain", params: [:], sky: q) : nil
         case .moon:
@@ -416,9 +438,13 @@ public enum WishCheck {
                     return WishClash(key: "newMoon", params: ["pct": String(Int((sky.moonFraction * 100).rounded()))])
                 }
             }
+            if let k = sky.shootKind {
+                return k.isWet || k == .overcast ? WishClash(key: "moonCloud", params: [:], kind: k) : nil
+            }
             let mq = sky.shootSky
             return mq == .poor ? WishClash(key: "moonCloud", params: [:], sky: mq) : nil
         case .clear, .cloudy, .fog:
+            if let k = sky.shootKind { return meets(w, k, dawnFog: sky.dawnFog) ? nil : WishClash(key: "wrongWx", params: [:], kind: k, wish: w) }
             guard let q = sky.shootSky else { return nil }
             // 31.4: туман у рассвета — тоже туман (веб считал «Туманом» весь день по туману 5–9 ч).
             if w == .fog && sky.dawnFog { return nil }

@@ -98,7 +98,7 @@ extension AppModel {
                        moonFraction: MoonPhase(date: nightDay, minutes: 1320, zone: p.zone).fraction,
                        shootMoon: f.flatMap(shootMoon), dawnFog: wx?.dawnFog ?? false,
                        sunriseScore: wx?.sunrise, dawnQuality: wx?.dawnQuality, atDawn: f.map(formShootsAtDawn) ?? false,
-                       nightSky: night)
+                       nightSky: night, kind: wx?.kind(.sunset), dawnKind: wx?.kind(.dawn))
     }
 
     /// Запись, которую соберёт форма, — для правил карточки (место, утро, луна). Дня у формы нет — `nil`.
@@ -160,7 +160,9 @@ extension AppModel {
             return WishWarning(title: w.head, message: w.why)
         }
         var params = c.params
-        if let q = c.sky { params["sky"] = lexicon.t("qualSky." + q.rawValue).lowercased() }
+        if let k = c.kind {
+            params["sky"] = lexicon.t("qualSky." + k.rawValue).lowercased()
+        } else if let q = c.sky { params["sky"] = lexicon.t("qualSky." + q.rawValue).lowercased() }
         if let w = c.wish { params["wish"] = lexicon.t("wish." + w.rawValue).lowercased() }
         return WishWarning(title: lexicon.t("wc." + c.key + "T"), message: lexicon.t("wc." + c.key + "M", params))
     }

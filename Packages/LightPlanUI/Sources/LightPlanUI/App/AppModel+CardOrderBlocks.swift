@@ -271,7 +271,7 @@ extension AppModel {
     func cardSkySnap(_ s: Session) -> SkySnap? {
         guard let d = pointDay(anchor(s), s.day)?.day else { return nil }
         let e: SkyEvent = shootsAtDawn(s) ? .dawn : .sunset
-        return SkySnap(quality: d.quality(e), sunset: d.score(e))
+        return SkySnap(quality: d.quality(e), sunset: d.score(e), kind: d.kind(e))
     }
 
     /// Уведомления включены (веб `notifOn`): главный тумблер и свой; чего нет в
@@ -292,10 +292,16 @@ extension AppModel {
         if WeatherShift.saysScore(was, now), let before = was.sunset, let after = now.sunset {
             text = lexicon.t(shootsAtDawn(s) ? "wxs.dawnScoreM" : "wxs.scoreM", ["a": "\(before)", "b": "\(after)"])
         } else {
-            text = lexicon.t("wxs.skyM", ["a": lexicon.t("qualCond." + was.quality.rawValue).lowercased(),
-                                           "b": lexicon.t("qualCond." + now.quality.rawValue).lowercased()])
+            text = lexicon.t("wxs.skyM", ["a": lexicon.t(Self.skyKey(was, now, was)).lowercased(),
+                                           "b": lexicon.t(Self.skyKey(was, now, now)).lowercased()])
         }
         return CardShift(title: lexicon.t(title), text: text)
+    }
+
+    /// Слово снимка `s`: по облакам, когда они есть у обоих, иначе — прежнее, категорией балла (31.3б).
+    static func skyKey(_ was: SkySnap, _ now: SkySnap, _ s: SkySnap) -> String {
+        let known = was.kind != nil && now.kind != nil
+        return "qualCond." + ((known ? s.kind?.rawValue : nil) ?? s.quality.rawValue)
     }
 
     /// Карточку закрыли — числа прочитаны, и следующее сравнение идёт от них

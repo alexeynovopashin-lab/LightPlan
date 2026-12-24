@@ -33,3 +33,41 @@ extension WeatherDay {
         Weather.nearHour(hours, Self.hour(of: minute)).map { Int($0.cloud.rounded()) } ?? cloud
     }
 }
+
+/// Погода одним словом (31.3б): то же, что `look`, но «пасмурно», дождь и снег — порознь (у `DayQuality` все три — `poor`).
+/// По нему судят пожелания и тревоги о погоде. Значение — окончание ключа слова `qualCond.*` / `qualSky.*`; оно же лежит в памяти
+/// тревог (`WeatherMemory`), поэтому не переименовывается.
+public enum WeatherKind: String, Sendable, Equatable, CaseIterable {
+    case clear = "excellent", part = "plain", cloudy = "good", overcast, rain = "poor", snow, fog
+
+    public var isWet: Bool { self == .rain || self == .snow }
+
+    /// Сколько облаков: 0 ясно … 3 пасмурно; у осадков и тумана — `nil`.
+    public var cloudStep: Int? {
+        switch self {
+        case .clear: 0
+        case .part: 1
+        case .cloudy: 2
+        case .overcast: 3
+        case .rain, .snow, .fog: nil
+        }
+    }
+}
+
+extension WeatherDay {
+    /// Погода у события одним словом — тем же, что пишут «Свет» и карточка.
+    public func kind(_ e: SkyEvent) -> WeatherKind {
+        switch look(e) {
+        case .excellent: .clear
+        case .plain: .part
+        case .good: .cloudy
+        case .fog: .fog
+        case .poor:
+            switch precip(e) {
+            case .rain?: .rain
+            case .snow?: .snow
+            case nil: .overcast
+            }
+        }
+    }
+}

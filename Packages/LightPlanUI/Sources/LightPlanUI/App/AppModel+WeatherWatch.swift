@@ -132,8 +132,8 @@ extension AppModel {
             text = lexicon.t(shootsAtDawn(s) ? "wxs.dawnScoreW" : "wxs.scoreW",
                              ["a": "\(before)", "b": "\(after)", "who": who])
         } else {
-            text = lexicon.t("wxs.skyW", ["a": lexicon.t("qualCond." + say.was.quality.rawValue).lowercased(),
-                                          "b": lexicon.t("qualCond." + say.now.quality.rawValue).lowercased(),
+            text = lexicon.t("wxs.skyW", ["a": lexicon.t(Self.skyKey(say.was, say.now, say.was)).lowercased(),
+                                          "b": lexicon.t(Self.skyKey(say.was, say.now, say.now)).lowercased(),
                                           "who": who])
         }
         let title = DateText(language: language).dMon(Self.noon(s.day)) + " · " + lexicon.t(key).lowercased()

@@ -460,11 +460,22 @@ extension AppModel {
         // 31.5: съёмка, начатая до конца утреннего золотого часа, судится небом рассвета (окно ±2 ч у восхода), остальные — заката.
         let dawn = shootsAtDawn(s)
         let q = dawn ? day.dawnQuality : day.quality
-        guard q == .poor || q == .fog else { return nil }
+        // 31.3б: «Ясно», «Облачно», «Туман», «Осадки» судятся облаками, а не баллом: под сплошными перистыми балл хорош, а небо не
+        // ясное. «Переменно» карточка по-прежнему не укоряет (форма — предупреждает).
+        let k = day.kind(dawn ? .dawn : .sunset)
         // 31.4: туман у рассвета сбывает пожелание «Туман», хотя категория дня (окно заката) — уже не туман.
-        if wishes.contains(.fog) && (q == .fog || day.dawnFog) { return nil }
-        if q == .poor && wishes.contains(.rain) { return nil }
-        let words = wishes.enumerated().map { i, w in
+        if wishes.contains(.fog) && (k == .fog || day.dawnFog) { return nil }
+        if wishes.contains(.rain) && k.isWet { return nil }
+        let missed = wishes.filter { w in
+            switch w {
+            case .clear: k != .clear && k != .part
+            case .cloudy, .fog: k.isWet || k == .fog || (w == .fog && k == .overcast)
+            case .rain: k == .fog
+            default: q == .poor || q == .fog
+            }
+        }
+        guard !missed.isEmpty else { return nil }
+        let words = missed.enumerated().map { i, w in
             let x = lexicon.t("wish.was." + w.rawValue)
             return i == 0 ? x : x.lowercased()
         }

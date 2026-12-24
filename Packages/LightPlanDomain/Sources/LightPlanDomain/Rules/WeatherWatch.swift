@@ -53,7 +53,11 @@ public enum WeatherWatch {
         for it in items {
             guard let was = seen[it.id] else { out.seed[it.id] = it.now; continue }
             let w = WeatherShift.gap(was, it.now)
-            guard w > 0 else { continue }
+            guard w > 0 else {
+                // Отметка до 31.3б без погоды по облакам: ничего не сменилось — молча дописать, дальше сравнивать по облакам.
+                if was.kind == nil, it.now.kind != nil { out.seed[it.id] = it.now }
+                continue
+            }
             // Об этом уже говорили. Но если прогноз ушёл дальше — это новость снова.
             if let t = told[it.id], WeatherShift.gap(t, it.now) == 0 { continue }
             out.say.append(Say(id: it.id, day: it.day, gap: w, was: was, now: it.now))

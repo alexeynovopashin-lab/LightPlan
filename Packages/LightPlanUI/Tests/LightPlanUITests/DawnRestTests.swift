@@ -16,6 +16,8 @@ struct DawnRestTests {
     struct Rain: WeatherSource {
         let wet: ClosedRange<Int>
         var smoky: ClosedRange<Int>? = nil
+        /// Сплошные перистые, % (31.3б).
+        var veil: Double? = nil
         let first = CivilDate(year: 2026, month: 9, day: 15)
         func fetchHourly(at place: Place) async throws -> HourlyWeather {
             var time: [String] = [], rain: [Double] = [], code: [Int] = []
@@ -28,7 +30,9 @@ struct DawnRestTests {
                 }
             }
             let n = time.count
-            return HourlyWeather(time: time, cloud: Array(repeating: 20, count: n), temperature: Array(repeating: 12, count: n),
+            return HourlyWeather(time: time, cloud: Array(repeating: veil ?? 20, count: n),
+                                 cloudLow: veil.map { _ in Array(repeating: 0, count: n) }, cloudHigh: Array(repeating: veil ?? 0, count: n),
+                                 temperature: Array(repeating: 12, count: n),
                                  windSpeed: Array(repeating: 2, count: n), precipitation: rain, weatherCode: code)
         }
         func fetchAir(at place: Place) async throws -> [CivilDate: [Int: AirSample]] {

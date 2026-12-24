@@ -18,12 +18,16 @@ public enum WeatherMemory {
 
     public static func decode(_ v: JSONValue?) -> SkySnap? {
         guard case .object(let o)? = v, case .string(let q)? = o["q"], let quality = DayQuality(rawValue: q) else { return nil }
-        if case .number(let n)? = o["sc"] { return SkySnap(quality: quality, sunset: Int(n)) }
-        return SkySnap(quality: quality, sunset: nil)
+        var kind: WeatherKind?
+        if case .string(let k)? = o["wx"] { kind = WeatherKind(rawValue: k) }
+        if case .number(let n)? = o["sc"] { return SkySnap(quality: quality, sunset: Int(n), kind: kind) }
+        return SkySnap(quality: quality, sunset: nil, kind: kind)
     }
 
     public static func encode(_ s: SkySnap) -> JSONValue {
-        .object(["q": .string(s.quality.rawValue), "sc": s.sunset.map { .number(Double($0)) } ?? .null])
+        var o: [String: JSONValue] = ["q": .string(s.quality.rawValue), "sc": s.sunset.map { .number(Double($0)) } ?? .null]
+        if let k = s.kind { o["wx"] = .string(k.rawValue) }
+        return .object(o)
     }
 
     /// Прочитанные отметки ключа; непрочитанные пропущены.
