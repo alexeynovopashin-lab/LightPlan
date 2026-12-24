@@ -6,17 +6,21 @@ import Foundation
 struct SunsetFormulaTests {
     private let tomsk = Place(latitude: 56.46, longitude: 84.97, zone: ZoneID(fixedOffsetHours: 7))
 
-    @Test("Томск 17.11.2026: над городом сплошь, у горизонта окно — 48, а не 0")
+    @Test("Томск 17.11.2026: над городом сплошь, у горизонта окно — 36, а не 0")
     func tomskEvening() {
         // Архив Open-Meteo, 10:00 UTC: над местом 100/85/100, низкие на 50/100/150 км — 33/0/0.
-        #expect(SunsetScore.score(low: 100, horizon: 11, mid: 85, high: 100) == 48)
+        #expect(SunsetScore.score(low: 100, horizon: 11, mid: 85, high: 100) == 36)
         #expect(SunsetScore.score(low: 100, mid: 85, high: 100) < 10, "без ответа о горизонте судим по облакам над местом")
         #expect(SunsetScore.webScore(low: 100, mid: 85, high: 100, humidity: 79) == 0)
     }
 
-    @Test("Сплошные высокие облака — не штраф; окно у горизонта балл не снижает никогда")
+    @Test("Сплошные высокие облака слабее половинных, но не пустое небо; окно у горизонта балл не снижает никогда")
     func shape() {
-        #expect(SunsetScore.score(low: 0, mid: 0, high: 100) == SunsetScore.score(low: 0, mid: 0, high: 50))
+        // Алексей 24.12: «Смягчай». 50 % — 78, 100 % — 58 («с цветом»), пусто — 33.
+        #expect([0, 50, 100].map { SunsetScore.score(low: 0, mid: 0, high: $0) } == [33, 78, 58])
+        // Томск 24.12, рассвет: высоких 91 %, аэрозоль 0,09 — «с цветом», а не «обещает быть красивым» (было 86; веб — 45).
+        let dawn = SunsetScore.score(low: 0, mid: 0, high: 91, air: AirSample(aod: 0.09, dust: 0))
+        #expect(dawn == 70 && SunsetScore.category(dawn) == .good)
         for low in stride(from: 0.0, through: 100, by: 10) {
             for horizon in stride(from: 0.0, through: 100, by: 10) {
                 #expect(SunsetScore.score(low: low, horizon: horizon, mid: 45, high: 50) >= SunsetScore.score(low: low, mid: 45, high: 50))
@@ -53,7 +57,7 @@ struct SunsetFormulaTests {
         h.lowToSunset = Array(repeating: 11, count: 24)
         h.lowToSunrise = Array(repeating: 100, count: 24)
         let d = try #require(WeatherDay.buildDays(from: h, place: tomsk, time: .iau).days[date])
-        #expect(d.sunset == 48 && d.quality == .plain)
+        #expect(d.sunset == 36 && d.quality == .plain)
         #expect(try #require(d.sunrise) < 10 && d.dawnQuality == .poor)
         #expect(try #require(SkyPalette(weather: d)).life > 0.1)
         #expect(try #require(SkyPalette(weather: d, event: .dawn)).life == 0)

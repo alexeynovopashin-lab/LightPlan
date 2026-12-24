@@ -45,18 +45,19 @@ extension DayQuality {
     }
 }
 
+/// С 31.3 знак и слово — по облакам (`WeatherDay.look`), а не по категории закатного балла.
 extension WeatherDay {
     /// Слово дня («Облачно», «Дождь», «Снег», «Пасмурно»…) — по окну заката.
-    var condKey: String { "qualCond." + quality.wordKey(precip) }
+    var condKey: String { "qualCond." + look(.sunset).wordKey(precip) }
     /// Слово неба рассвета (31.5): категория и осадки окна у восхода.
-    var dawnCondKey: String { "qualCond." + dawnQuality.wordKey(dawnPrecip) }
+    var dawnCondKey: String { "qualCond." + look(.dawn).wordKey(dawnPrecip) }
     /// Знак дня по окну заката (сводка дня месяца до 31.5б и всё, что знает только закат).
-    var signIconName: String { quality.signIconName(precip) }
+    var signIconName: String { look(.sunset).signIconName(precip) }
     /// Знак дня по окну события (31.5б): барабан и лента «Света», строки недели и месяц планировщика берут событие
     /// `SkyEvent.ofDay` — до полудня рассвет, после закат.
-    func signIconName(_ e: SkyEvent) -> String { quality(e).signIconName(precip(e)) }
+    func signIconName(_ e: SkyEvent) -> String { look(e).signIconName(precip(e)) }
     /// Слово и знак на выбранную минуту — по окну вокруг неё (`WeatherDay.wetWindowHours`).
-    func condKey(at minute: Double) -> String { "qualCond." + quality(at: minute).wordKey(precip(at: minute)) }
-    func skyKey(at minute: Double) -> String { "qualSky." + quality(at: minute).wordKey(precip(at: minute)) }
-    func signIconName(at minute: Double) -> String { quality(at: minute).signIconName(precip(at: minute)) }
+    func condKey(at minute: Double) -> String { "qualCond." + look(at: minute).wordKey(precip(at: minute)) }
+    func skyKey(at minute: Double) -> String { "qualSky." + look(at: minute).wordKey(precip(at: minute)) }
+    func signIconName(at minute: Double) -> String { look(at: minute).signIconName(precip(at: minute)) }
 }

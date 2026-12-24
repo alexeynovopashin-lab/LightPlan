@@ -64,9 +64,9 @@ private struct WeekRow: View {
                         .foregroundStyle(isToday ? pal.brassInk : weekend ? pal.weekend : pal.ink7)
                         .frame(height: 12)
                     // Знак и градусы — из прогноза; без него колонка пуста (надпись — в раскрытом дне).
-                    if let wx = f.daySky(day), let deg = f.temp(day) {
+                    if let wx = f.weather(day), let deg = f.temp(day) {
                         VStack(spacing: 1) {
-                            Icon(wx.quality.weekSignName(wx.precip), size: 17).foregroundStyle(pal.ink4)
+                            Icon(wx.look(f.dayEvent).weekSignName(wx.precip(f.dayEvent)), size: 17).foregroundStyle(pal.ink4)
                             Text("\(deg)°").font(webFont(11)).monospacedDigit().foregroundStyle(pal.ink4)
                                 .frame(height: 13)
                         }

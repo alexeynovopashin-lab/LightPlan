@@ -221,7 +221,7 @@ public struct LightTelemetry: Equatable, Sendable {
         }
 
         let sky = weather.map {
-            SkyRow(iconName: $0.signIconName(at: t), text: "\(lexicon.t($0.skyKey(at: t))) · \($0.cloud)%")
+            SkyRow(iconName: $0.signIconName(at: t), text: "\(lexicon.t($0.skyKey(at: t))) · \($0.cloud(at: t))%")
         }
         let wind = weather.map { windLine($0, lexicon: lexicon) }
 
@@ -361,7 +361,7 @@ public struct LightTelemetry: Equatable, Sendable {
         if let weather {
             groups.append(ProGroup(iconName: "cloud", title: lexicon.t("pro.weather"), rows: [
                 ProRow(label: lexicon.t("pro.sky"), value: lexicon.t(weather.skyKey(at: t))),
-                ProRow(label: lexicon.t("pro.cloud"), value: "\(weather.cloud)%"),
+                ProRow(label: lexicon.t("pro.cloud"), value: "\(weather.cloud(at: t))%"),
                 // Спойлер пишет единицу буквой («°C»), не голым знаком градуса —
                 // в шапке и телеметрии её нет, там единица подразумевается,
                 // здесь веб называет её явно (`tempOut(...) + " " + unitLabel()`).

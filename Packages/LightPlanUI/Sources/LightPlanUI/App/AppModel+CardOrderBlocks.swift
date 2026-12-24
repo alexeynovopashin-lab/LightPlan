@@ -221,14 +221,7 @@ extension AppModel {
         // Часа нет — «—», а не средняя за сутки (31.2).
         guard let hour = hours[h] else { return CardPaneWeather(sky: nil, temp: "—", word: "—") }
         let deg = LightTelemetry.degrees(hour.temperature, settings.tempUnit == .f)
-        let sky: String
-        switch day.quality {
-        case .poor: sky = day.precip == .snow ? "snow" : day.precip == .rain ? "rain" : "cloud"
-        case .fog: sky = "cloud"
-        case .good: sky = "part"
-        default: sky = "clear"
-        }
-        return CardPaneWeather(sky: sky, temp: "\(deg)°", word: lexicon.t(day.condKey))
+        return CardPaneWeather(sky: day.look(.sunset).weekSignName(day.precip), temp: "\(deg)°", word: lexicon.t(day.condKey))
     }
 
     /// Следующая точка сегодня по часам места (веб `nextPoint`).

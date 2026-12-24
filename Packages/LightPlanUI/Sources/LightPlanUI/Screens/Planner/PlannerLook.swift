@@ -47,14 +47,10 @@ extension DayQuality {
         }
     }
 
-    /// Знак погоды строки недели (веб `wxSign`) — не тот, что у сводки дня. `.poor`: капли — только дождь (31.2).
+    /// Знак погоды строки недели и карточки: тот же, что у барабана, только туман — облаком (веб `wxSign`). Берёт погоду по облакам
+    /// (`WeatherDay.look`, 31.3); веб судил по баллу заката и рисовал «Переменно» солнцем.
     func weekSignName(_ precip: Precip?) -> String {
-        switch self {
-        case .poor: signIconName(precip)
-        case .fog: "cloud"
-        case .good: "part"
-        case .excellent, .plain: "clear"
-        }
+        self == .fog ? "cloud" : signIconName(precip)
     }
 }
 
