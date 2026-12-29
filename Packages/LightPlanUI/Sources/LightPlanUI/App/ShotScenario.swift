@@ -166,6 +166,12 @@ extension AppModel {
         if s.sheet == "card" {
             let id = s.way ?? app.sessions.first { $0.day == app.planner.selected && $0.kind == .shoot }?.id
             if let id { app.openCard(id: id) }
+            // Ссылка на съёмку (31.15): `LPShotHand link` — вставлена, `ask` — вернулись из чата, `done` — сдана.
+            if let id, let hand = UserDefaults.standard.string(forKey: "LPShotHand") {
+                app.setDeliveryLink("https://wfolio.pro/olga", for: id)
+                if hand == "ask" { app.handoverSent(id) }
+                if hand == "done" { app.toggleDelivered(id: id) }
+            }
             // Лист перестановки (26): `LPShotTune 1` — как после тапа по «ползункам».
             if id != nil, UserDefaults.standard.bool(forKey: "LPShotTune") { app.toggleCardTuning() }
             // Блок в руке (27а.3): `LPShotDrag place:24` — строка «place» на 24 pt ниже своего места.

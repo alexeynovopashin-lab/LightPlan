@@ -688,7 +688,19 @@
     "my.deleteSub": "телефон, фото",
     "my.deleteNote": "Стирает с сервера ваш номер телефона и фото. Съёмки и клиенты в приложении остаются.",
     "my.deleteQ": "Удалить мои данные?",
-    "my.deleteText": "С сервера сотрутся ваш номер телефона и фото. Фото исчезнет и здесь. Съёмки, клиенты и номер в приложении останутся."
+    "my.deleteText": "С сервера сотрутся ваш номер телефона и фото. Фото исчезнет и здесь. Съёмки, клиенты и номер в приложении останутся.",
+    "delv.ready": "готова к сдаче",
+    "hand.add": "Вставить ссылку на съёмку",
+    "hand.title": "Ссылка на съёмку",
+    "hand.text": "Заказчик откроет по ней готовые снимки.",
+    "hand.bad": "Это не похоже на ссылку. Скопируйте её целиком, например https://site.com/…",
+    "hand.sendTo": "Отправить: {name}",
+    "hand.send": "Отправить заказчику",
+    "hand.message": "Здравствуйте! Ваши фотографии готовы: {url}",
+    "hand.copy": "{way}: текст скопируется, вставьте его в чат.",
+    "hand.ask": "Отправили? Отметить съёмку сданной?",
+    "hand.yes": "Сдана",
+    "hand.no": "Ещё нет"
   },
   "en": {
     "blk.removed": "{name} · removed",
@@ -1375,7 +1387,19 @@
     "my.deleteSub": "phone, photo",
     "my.deleteNote": "Erases your phone number and photo from the server. Shoots and clients stay in the app.",
     "my.deleteQ": "Delete my data?",
-    "my.deleteText": "Your phone number and photo will be erased from the server. The photo will disappear here too. Shoots, clients and the number stay in the app."
+    "my.deleteText": "Your phone number and photo will be erased from the server. The photo will disappear here too. Shoots, clients and the number stay in the app.",
+    "delv.ready": "ready to deliver",
+    "hand.add": "Paste the photo link",
+    "hand.title": "Photo link",
+    "hand.text": "The client opens the finished photos with it.",
+    "hand.bad": "This does not look like a link. Copy it in full, for example https://site.com/…",
+    "hand.sendTo": "Send to {name}",
+    "hand.send": "Send to the client",
+    "hand.message": "Hello! Your photos are ready: {url}",
+    "hand.copy": "{way}: the text will be copied, paste it into the chat.",
+    "hand.ask": "Sent? Mark the shoot as delivered?",
+    "hand.yes": "Delivered",
+    "hand.no": "Not yet"
   },
   "es": {
     "blk.removed": "{name} · quitado",
@@ -2062,7 +2086,19 @@
     "my.deleteSub": "teléfono, foto",
     "my.deleteNote": "Borra del servidor tu número de teléfono y tu foto. Las sesiones y los clientes se quedan en la app.",
     "my.deleteQ": "¿Borrar mis datos?",
-    "my.deleteText": "Tu número de teléfono y tu foto se borrarán del servidor. La foto desaparecerá también aquí. Las sesiones, los clientes y el número se quedan en la app."
+    "my.deleteText": "Tu número de teléfono y tu foto se borrarán del servidor. La foto desaparecerá también aquí. Las sesiones, los clientes y el número se quedan en la app.",
+    "delv.ready": "lista para entregar",
+    "hand.add": "Pegar el enlace a las fotos",
+    "hand.title": "Enlace a las fotos",
+    "hand.text": "El cliente abre con él las fotos listas.",
+    "hand.bad": "No parece un enlace. Cópialo entero, por ejemplo https://site.com/…",
+    "hand.sendTo": "Enviar a {name}",
+    "hand.send": "Enviar al cliente",
+    "hand.message": "¡Hola! Sus fotos están listas: {url}",
+    "hand.copy": "{way}: el texto se copiará; pégalo en el chat.",
+    "hand.ask": "¿Enviado? ¿Marcar la sesión como entregada?",
+    "hand.yes": "Entregada",
+    "hand.no": "Todavía no"
   },
   "ja": {
     "blk.removed": "{name} · 削除しました",
@@ -2745,7 +2781,19 @@
     "my.deleteSub": "電話番号、写真",
     "my.deleteNote": "サーバーから電話番号と写真を消去します。撮影とクライアントはアプリに残ります。",
     "my.deleteQ": "マイデータを削除しますか？",
-    "my.deleteText": "サーバーから電話番号と写真が消去されます。写真はこの端末からも消えます。撮影、クライアント、番号はアプリに残ります。"
+    "my.deleteText": "サーバーから電話番号と写真が消去されます。写真はこの端末からも消えます。撮影、クライアント、番号はアプリに残ります。",
+    "delv.ready": "納品準備完了",
+    "hand.add": "写真のリンクを貼り付ける",
+    "hand.title": "写真のリンク",
+    "hand.text": "依頼主はこのリンクから完成した写真を開きます。",
+    "hand.bad": "リンクではないようです。全体をコピーしてください。例：https://site.com/…",
+    "hand.sendTo": "{name}に送る",
+    "hand.send": "依頼主に送る",
+    "hand.message": "こんにちは。お写真が完成しました：{url}",
+    "hand.copy": "{way}：文章がコピーされます。チャットに貼り付けてください。",
+    "hand.ask": "送信しましたか？納品済みにしますか？",
+    "hand.yes": "納品済み",
+    "hand.no": "まだ"
   },
   "zh": {
     "blk.removed": "{name} · 已移除",
@@ -3428,6 +3476,18 @@
     "my.deleteSub": "电话、照片",
     "my.deleteNote": "从服务器上抹去你的电话号码和照片。拍摄和客户仍保留在应用中。",
     "my.deleteQ": "删除我的数据？",
-    "my.deleteText": "你的电话号码和照片将从服务器上抹去，照片在这里也会消失。拍摄、客户和号码仍保留在应用中。"
+    "my.deleteText": "你的电话号码和照片将从服务器上抹去，照片在这里也会消失。拍摄、客户和号码仍保留在应用中。",
+    "delv.ready": "可以交付",
+    "hand.add": "粘贴照片链接",
+    "hand.title": "照片链接",
+    "hand.text": "客户通过它打开成片。",
+    "hand.bad": "这看起来不是链接。请完整复制，例如 https://site.com/…",
+    "hand.sendTo": "发送给{name}",
+    "hand.send": "发送给客户",
+    "hand.message": "您好！您的照片已完成：{url}",
+    "hand.copy": "{way}：文字会被复制，请粘贴到聊天中。",
+    "hand.ask": "已发送？标记为已交付？",
+    "hand.yes": "已交付",
+    "hand.no": "还没有"
   }
 }

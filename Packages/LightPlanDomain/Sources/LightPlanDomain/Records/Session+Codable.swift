@@ -12,7 +12,7 @@ extension Session: Codable {
         case contact, clientTel, notes, orgId, clientId, person, phone, persons, via
         case place, placeTown, placeAddr, placeLat, placeLon, placeCity
         case studioId, hallId, rentFrom, rentTo, bookingRef, rentReq
-        case wish, warn, deadlineChoice, delivered, deliveredAt
+        case wish, warn, deadlineChoice, delivered, deliveredAt, delvUrl
         case pay, rate, units, expense, prepay, currency
         case guests, trip, tripManual, tripPlace, brief, models, breed
         case docs, gear, playlist
@@ -65,6 +65,7 @@ extension Session: Codable {
         deadline = try c.decodeDeadlineChoice(forKey: .deadlineChoice)
         delivered = try c.decodeIfPresent(Bool.self, forKey: .delivered) ?? false
         deliveredAt = try c.decodeIfPresent(String.self, forKey: .deliveredAt).flatMap(SnapshotDate.parse)
+        deliveryLink = try c.decodeIfPresent(String.self, forKey: .delvUrl)
 
         pay = try c.decodeLenient(PayKind.self, forKey: .pay)
         rate = try c.decodeIfPresent(Decimal.self, forKey: .rate)
@@ -152,6 +153,7 @@ extension Session: Codable {
         try c.encodeDeadlineChoice(deadline, forKey: .deadlineChoice)
         try c.encode(delivered, forKey: .delivered)
         try c.encodeIfPresent(deliveredAt.map(SnapshotDate.format), forKey: .deliveredAt)
+        try c.encodeIfPresent(deliveryLink, forKey: .delvUrl)
 
         try c.encodeLenient(pay, forKey: .pay)
         try c.encodeIfPresent(rate, forKey: .rate)

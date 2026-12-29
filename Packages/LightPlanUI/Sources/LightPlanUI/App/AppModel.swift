@@ -294,6 +294,8 @@ public final class AppModel {
     let edgeBack = EdgeBack()
     /// Опросник клиенту (28, шаг 9): лист, вставка, строка под полем.
     var quest = QuestState()
+    /// Съёмка, ссылку на которую только что отправляли заказчику: блок «Сдача» спрашивает, отметить ли сданной (31.15).
+    var handoverAsk: String?
     /// Ответы клиентов, что ждут сохранения записи (шаг 8); файл — в папке приложения.
     var questDrafts = QuestDrafts()
     var questDraftStore: QuestDraftStore?

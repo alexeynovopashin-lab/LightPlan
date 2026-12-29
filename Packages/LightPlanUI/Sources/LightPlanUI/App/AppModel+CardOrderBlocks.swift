@@ -125,6 +125,8 @@ extension AppModel {
         if s.delivered, let d = Delivery.daysTaken(s, zone: deviceZone) {
             label = d <= 0 ? lexicon.t("delv.doneSame") : lexicon.t("delv.doneIn", ["days": lexicon.count("unit.day", d)])
         }
+        // Ссылка есть — готова к сдаче; просрочку по-прежнему говорит цвет и день рядом (31.15).
+        if !s.delivered, s.deliveryLink != nil { label = lexicon.t("delv.ready") }
         var by: String?
         if !s.delivered, let dd = Delivery.deadline(for: s, setting: snapshot.delivery, prefs: snapshot.genrePrefs) {
             by = lexicon.t("card.byDate", ["d": f.dates.dMon(f.date(dd))])
@@ -138,6 +140,7 @@ extension AppModel {
         snapshot.sessions[i].delivered.toggle()
         snapshot.sessions[i].deliveredAt = snapshot.sessions[i].delivered ? now() : nil
         snapshot.sessions[i].modifiedAt = nowMs
+        if handoverAsk == id { handoverAsk = nil }
         persist()
     }
 

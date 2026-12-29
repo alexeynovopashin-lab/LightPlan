@@ -451,6 +451,11 @@
   and their words live in `Tools/lang_native.json`; `DomainTablesTests.subGenres` compares the web table without them. Messenger stars (`ClientReach.starred`): only with
   two or more reachable ways, only on reachable rows. Settings chapter `Chapter.playlists` (player + library) sits between «Язык и регион» and «О приложении»; the web
   nodes `sec.4/5`, `seg.4`, `note.4/5`, `pl.*` are dropped from the «Съёмки» shot pair on purpose. Shots: `clients.js --cases card-msg,card-msg1`, form `-LPShotGuests <n>`.
+- **Link to finished photos (31.15, Alexey 30.12.2026 «Делай»; contract with Otbor `platform_hub:CONTRACTS/otbor_exchange.md`).** `Session.deliveryLink` (`delvUrl`, native only; not copied to repeats).
+  Link set and not delivered = «готова к сдаче» in the card's delivery block only; the deadline status itself is unchanged. `HandoverLink` (Domain): `parse` takes the first site
+  link from pasted text, `chat` adds the ready message (Telegram, WhatsApp `?text=`, SMS `&body=`; Apple documents only the number, body works in the 26.5 simulator); other chats: text copied,
+  note under the button. `AppModel+Handover`: same person as the head's «написать» (`shootReach`), nobody to write to → `ShareLink`. The app never sets «сдано» itself: chat opened →
+  `handoverAsk` → «Отправили?». Row to paste is hidden before the shoot (`.ahead`). Shots: `-LPShotSheet card -LPShotHand link|ask|done`.
 - **On the line through someone (Поле-2, Alexey 25.10).** `Session.via` (`ContactVia`: relation organizer/girlfriend/friend/relative + name + phone, key `via` `{r,n,tel}`;
   web does not know it and drops it on re-save — like К1) — form row «На связи через» (`EventForm.viaRelation/viaName/viaPhone`, `FormShape.showsVia`: the six genres with a private
   client; deliberately **not** a `FormField` case — that enum is compared with the web's table), collapsed while empty. In the dossier the person is a `ClientPerson` with

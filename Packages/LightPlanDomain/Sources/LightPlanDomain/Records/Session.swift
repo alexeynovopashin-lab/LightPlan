@@ -87,6 +87,9 @@ public struct Session: Sendable, Hashable, Identifiable {
     public var delivered: Bool = false
     /// `deliveredAt` — момент отметки (строка ISO в снимке).
     public var deliveredAt: Date?
+    /// `delvUrl` — ссылка на готовую съёмку для заказчика (31.15). Есть ссылка, а «сдано» не стоит — съёмка готова к сдаче.
+    /// Только у нас: веб ключа не знает и сохраняет его как чужой.
+    public var deliveryLink: String?
 
     /// `pay` — способ оплаты; пустой — `nil`, дохода нет.
     public var pay: PayKind?

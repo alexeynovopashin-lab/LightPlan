@@ -49,6 +49,7 @@ import LightPlanDomain
         s.deadline = .days(30)
         s.delivered = true
         s.deliveredAt = Date(timeIntervalSince1970: 1_790_000_000)
+        s.deliveryLink = "https://wfolio.pro/olga"
         s.pay = .pack
         s.rate = 60000
         s.units = 1

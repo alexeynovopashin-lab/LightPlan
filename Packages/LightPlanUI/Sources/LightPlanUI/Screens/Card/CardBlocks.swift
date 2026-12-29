@@ -342,7 +342,7 @@ struct CardMoneyBlock: View {
 }
 
 /// Сдача: весь ряд — кнопка; слова срочности цветом ступени, срок мельче,
-/// справа тумблер. Тап переключает «сдан» и ставит дату.
+/// справа тумблер. Тап переключает «сдан» и ставит дату. Ниже — ссылка на съёмку и отправка заказчику (31.15).
 struct CardDeliveryBlock: View {
     let app: AppModel
     let s: Session
@@ -352,6 +352,7 @@ struct CardDeliveryBlock: View {
         if let d = app.cardDelivery(s) {
             let f = PlannerFacts(app: app, dark: pal.dark)
             PaneShell(pal: pal, node: "card.block.delivery") {
+                VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .center, spacing: 12) {
                     paneBadge("clock", pal.brass, pal)
                     VStack(alignment: .leading, spacing: 0) {
@@ -368,6 +369,8 @@ struct CardDeliveryBlock: View {
                 }
                 .contentShape(Rectangle())
                 .onTapGesture { app.toggleDelivered(id: s.id) }
+                CardHandoverRows(app: app, s: s, pal: pal)
+                }
             }
         }
     }

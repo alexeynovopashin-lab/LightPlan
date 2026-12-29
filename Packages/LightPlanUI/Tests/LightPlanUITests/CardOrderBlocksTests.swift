@@ -204,6 +204,64 @@ struct CardOrderBlocksTests {
         #expect(!rec(app, "c").delivered && rec(app, "c").deliveredAt == nil)
     }
 
+    // MARK: - Ссылка на съёмку и отправка заказчику (31.15)
+
+    @Test func linkMakesTheShootReady() {
+        let app = model(Self.snap([Self.order()]), at: "2026-09-25T12:00:00+03:00")
+        #expect(app.handoverShown(rec(app, "c")))
+        let before = model(Self.snap([Self.order()]), at: "2026-09-20T12:00:00+03:00")
+        #expect(!before.handoverShown(rec(before, "c")))
+        #expect(app.cardHandover(rec(app, "c")) == nil)
+        #expect(!app.setDeliveryLink("Ольга", for: "c"))
+        #expect(rec(app, "c").deliveryLink == nil)
+        #expect(app.setDeliveryLink("wfolio.pro/olga", for: "c"))
+        let d = app.cardDelivery(rec(app, "c"))!
+        #expect(d.label == "готова к сдаче" && d.byDate != nil && !d.delivered)
+        #expect(rec(app, "c").modifiedAt != nil)
+        // Плохая вставка поверх хорошей ссылки её не трогает; пустая — убирает.
+        #expect(!app.setDeliveryLink("не ссылка", for: "c"))
+        #expect(rec(app, "c").deliveryLink == "https://wfolio.pro/olga")
+        #expect(app.setDeliveryLink(" ", for: "c"))
+        #expect(rec(app, "c").deliveryLink == nil)
+        #expect(app.cardDelivery(rec(app, "c"))!.label.hasPrefix("сдать за"))
+    }
+
+    @Test func sendingOpensTheChatWithTheTextAndAsks() throws {
+        var s = Self.order()
+        s.orderPhone = ""; s.orderPerson = ""; s.persons = []; s.orgId = nil
+        s.via = ContactVia(name: "Ольга Петрова", phone: "+79161234567")
+        s.deliveryLink = "https://a.ru/d?x=1&y=2"
+        let app = model(Self.snap([s]), at: "2026-09-25T12:00:00+03:00")
+        let h = try #require(app.cardHandover(rec(app, "c")))
+        #expect(h.title == "Отправить: Ольга" && h.note == nil)
+        #expect(h.text.contains("https://a.ru/d?x=1&y=2"))
+        let plan = try #require(h.plan)
+        #expect(plan.primary.id == "sms")
+        #expect(!plan.sections.flatMap(\.items).contains { $0.id.hasSuffix("call") })
+        let u = app.handoverURL(plan.primary, text: h.text)
+        #expect(u.absoluteString.components(separatedBy: "&body=").last?.removingPercentEncoding == h.text)
+        #expect(app.handoverAsk == nil)
+        // Чат открылся: само «сдано» не ставится, спрашиваем, решает человек.
+        app.handoverSent("c")
+        #expect(app.handoverAsk == "c" && !rec(app, "c").delivered)
+        app.answerHandover("c", delivered: false)
+        #expect(app.handoverAsk == nil && !rec(app, "c").delivered)
+        app.handoverSent("c"); app.answerHandover("c", delivered: true)
+        #expect(app.handoverAsk == nil && rec(app, "c").delivered && rec(app, "c").deliveredAt != nil)
+        // Сданной ссылку можно послать ещё раз, но вопроса уже нет.
+        app.handoverSent("c")
+        #expect(app.handoverAsk == nil)
+    }
+
+    @Test func noContactMeansTheShareSheet() {
+        var s = Self.order()
+        s.orderPhone = ""; s.orderPerson = ""; s.persons = []; s.orgId = nil; s.contact = ""; s.clientPhone = ""; s.notes = ""
+        s.deliveryLink = "https://a.ru/d"
+        let app = model(Self.snap([s]), at: "2026-09-25T12:00:00+03:00")
+        let h = app.cardHandover(rec(app, "c"))
+        #expect(h?.plan == nil && h?.title == "Отправить заказчику" && h?.note == nil)
+    }
+
     // MARK: - Задание, модели, документы, заметки, маршрут
 
     @Test func textBlocksAndDocsRows() {

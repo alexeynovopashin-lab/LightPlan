@@ -99,6 +99,7 @@ public enum Repeats {
         c.prepay = 0
         c.delivered = false
         c.deliveredAt = nil
+        c.deliveryLink = nil
         c.questSent = nil
         c.fromMeetOn = nil
         c.fromMeetId = nil
