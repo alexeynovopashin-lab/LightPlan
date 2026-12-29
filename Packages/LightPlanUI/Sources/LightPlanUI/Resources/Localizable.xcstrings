@@ -29488,7 +29488,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "¡Hola! Sus fotos están listas: {url}"
+            "value" : "¡Hola! Las fotos están listas: {url}"
           }
         },
         "ja" : {
@@ -29500,7 +29500,7 @@
         "zh" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "您好！您的照片已完成：{url}"
+            "value" : "照片已完成，请查收：{url}"
           }
         }
       }
