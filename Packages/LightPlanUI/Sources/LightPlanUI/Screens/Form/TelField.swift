@@ -30,6 +30,43 @@ enum TelEdit {
     private static func isDigit(_ c: Character) -> Bool { c.isASCII && c.isNumber }
 }
 
+/// Набор номера с памятью о том, что нажал человек. Код страны поле ставит само, как только номер сошёлся по длине,
+/// а следующая цифра может показать, что номер чужой («3461234567|8»). Приписать ему свой код — значит дать ложное
+/// «это тот же человек» (решения про ID, 27.08), поэтому каждый раз судим по всему набранному, а не по показанному.
+struct TelTyping {
+    private var raw: String?
+    private var shown = ""
+
+    mutating func edit(_ text: String, _ range: NSRange, _ insert: String, tidy: (String) -> String) -> (text: String, caret: Int) {
+        let was = text as NSString
+        if var r = raw, text == shown, NSMaxRange(range) == was.length, !insert.contains("+"),
+           range.length == 0 || (insert.isEmpty && range.length == 1) {
+            if insert.isEmpty {
+                while let c = r.last, !(c.isASCII && c.isNumber) { r.removeLast() }
+                r = String(r.dropLast())
+            } else { r += insert }
+            let now = keep(r, tidy(r))
+            return (now, (now as NSString).length)
+        }
+        var put = ""
+        let e = TelEdit.apply(text, range, insert) { put = $0; return tidy($0) }
+        _ = keep(put, e.text)
+        return e
+    }
+
+    /// Система вписала текст мимо `edit`.
+    mutating func replaced(by now: String, tidy: (String) -> String) -> String {
+        let r = raw.flatMap { now.hasPrefix(shown) ? $0 + now.dropFirst(shown.count) : nil } ?? now
+        return keep(r, tidy(r))
+    }
+
+    private mutating func keep(_ typed: String, _ now: String) -> String {
+        raw = now.hasPrefix("+") && !typed.contains("+") ? typed : nil
+        shown = now
+        return now
+    }
+}
+
 /// Поле телефона. Своё, а не `TextField`: тот переписывает текст с опозданием, и при быстром наборе (и автозаполнении,
 /// которое отдаёт номер по цифре) поздняя разбивка стирала уже набранные цифры — из «89005550123» оставалось «8 900 5»
 /// (симулятор, 30.12). Здесь каждая клавиша раскладывается до того, как придёт следующая.
@@ -42,10 +79,12 @@ struct TelField: View {
     var mono = false
     /// Фокус в обе стороны: `@FocusState` поле UIKit не водит.
     var focus: Binding<Bool>?
+    /// Код страны стоит отдельной кнопкой (профиль): в поле только своя часть номера, помнить набранное незачем.
+    var codeApart = false
 
     var body: some View {
         #if os(iOS)
-        TelFieldHost(placeholder: placeholder, text: text, ink: UIColor(pal.ink), hint: UIColor(pal.ink8), mono: mono, focus: focus)
+        TelFieldHost(placeholder: placeholder, text: text, ink: UIColor(pal.ink), hint: UIColor(pal.ink8), mono: mono, focus: focus, codeApart: codeApart)
         #else
         TextField("", text: text, prompt: Text(placeholder).foregroundStyle(pal.ink8))
         #endif
@@ -60,8 +99,9 @@ private struct TelFieldHost: UIViewRepresentable {
     let hint: UIColor
     let mono: Bool
     let focus: Binding<Bool>?
+    let codeApart: Bool
 
-    func makeCoordinator() -> Coordinator { Coordinator(text, focus) }
+    func makeCoordinator() -> Coordinator { Coordinator(text, focus, codeApart) }
 
     func makeUIView(context: Context) -> UITextField {
         let f = UITextField()
@@ -101,13 +141,17 @@ private struct TelFieldHost: UIViewRepresentable {
     @MainActor final class Coordinator: NSObject, UITextFieldDelegate {
         var text: Binding<String>
         var focus: Binding<Bool>?
-        init(_ text: Binding<String>, _ focus: Binding<Bool>?) { self.text = text; self.focus = focus }
+        private let codeApart: Bool
+        private var typing = TelTyping()
+        init(_ text: Binding<String>, _ focus: Binding<Bool>?, _ codeApart: Bool) { self.text = text; self.focus = focus; self.codeApart = codeApart }
+
+        private func tidy(_ s: String) -> String { text.wrappedValue = s; return text.wrappedValue }
 
         func textFieldDidBeginEditing(_ f: UITextField) { focus?.wrappedValue = true }
         func textFieldDidEndEditing(_ f: UITextField) { focus?.wrappedValue = false }
 
         func textField(_ f: UITextField, shouldChangeCharactersIn range: NSRange, replacementString s: String) -> Bool {
-            let edit = TelEdit.apply(f.text ?? "", range, s) { text.wrappedValue = $0; return text.wrappedValue }
+            let edit = codeApart ? TelEdit.apply(f.text ?? "", range, s, tidy: tidy) : typing.edit(f.text ?? "", range, s, tidy: tidy)
             f.text = edit.text
             if let p = f.position(from: f.beginningOfDocument, offset: edit.caret) { f.selectedTextRange = f.textRange(from: p, to: p) }
             return false
@@ -116,8 +160,7 @@ private struct TelFieldHost: UIViewRepresentable {
         /// Система вписала текст сама, минуя вопрос выше.
         @objc func changed(_ f: UITextField) {
             guard let now = f.text, now != text.wrappedValue else { return }
-            text.wrappedValue = now
-            f.text = text.wrappedValue
+            f.text = codeApart ? tidy(now) : typing.replaced(by: now, tidy: tidy)
             // Подсказка iOS может дописать своё ещё раз после этого вызова (30и.12).
             DispatchQueue.main.async { [text] in if f.text != text.wrappedValue { f.text = text.wrappedValue } }
         }

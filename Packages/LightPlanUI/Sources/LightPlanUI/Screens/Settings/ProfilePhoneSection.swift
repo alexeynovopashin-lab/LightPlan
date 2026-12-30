@@ -90,7 +90,7 @@ struct MyPhoneField: View {
             TelField(placeholder: TelFormat.nationalFormatted(country.example, country: country),
                      text: Binding(get: { TelFormat.national(of: app.myPhone, country: app.telCountry) },
                                    set: { app.typeMyNational($0) }),
-                     pal: pal, mono: true, focus: focused)
+                     pal: pal, mono: true, focus: focused, codeApart: true)
         }
         .sheet(isPresented: $countrySheet) { CountrySheet(app: app) }
     }

@@ -41,6 +41,69 @@ import LightPlanDomain
     }
 }
 
+/// Решения про ID (27.08): чужому номеру свой код не приписываем, ключ номера — тот же, что у набранного целиком.
+@Suite struct TelTypingTests {
+    private func type(_ keys: String, _ sp: TelCountry) -> String {
+        var t = TelTyping(), text = ""
+        for k in keys {
+            text = t.edit(text, NSRange(location: (text as NSString).length, length: 0), String(k)) { TelFormat.card($0, country: sp) }.text
+        }
+        return text
+    }
+
+    @Test func foreignNumberWithoutPlusNeverGetsOurCode() {
+        var bad: [String] = [], unread = 0, seen = 0
+        for home in ["RU", "BY", "UZ", "GB", "DE", "IT", "ES", "US", "JP", "CN"].compactMap(TelCountry.of) {
+            for c in TelCountry.all {
+                for v in [c.cc + c.example, c.trunk + c.example, c.example] {
+                    let got = type(v, home), complete = TelFormat.isComplete(v, country: home)
+                    seen += 1
+                    if !complete { unread += 1 }
+                    let key = TelFormat.full(got, country: home) == TelFormat.full(v, country: home)
+                    // Недописанный свой мобильный («8 901 234-56-7») — единственное, где код встаёт раньше полного номера.
+                    let early = !home.trunk.isEmpty && v.hasPrefix(home.trunk + home.example.prefix(1))
+                        && v.count < (home.trunk + home.example).count
+                    let ours = !key || (!complete && got.hasPrefix("+") && !v.hasPrefix("00"))
+                    if ours && !early || TelFormat.appId(got, country: home) != TelFormat.appId(v, country: home) {
+                        bad.append("\(home.iso): \(v) → \(got)")
+                    }
+                }
+            }
+        }
+        #expect(bad.isEmpty, "\(bad.count) из \(seen): \(bad.prefix(12))")
+        #expect(unread > 1000)
+    }
+
+    @Test func spanishNumberInARussianBook() {
+        let ru = TelCountry.of("RU")!
+        #expect(type("3461234567", ru) == "+7 346 123-45-67")
+        #expect(type("34612345678", ru) == "346 123-45-678")
+        // Опечатка на последней цифре и набор заново — чужой остаётся чужим.
+        var t = TelTyping(), text = ""
+        let tidy = { (s: String) in TelFormat.card(s, country: ru) }
+        for k in "3461234569" { text = t.edit(text, NSRange(location: (text as NSString).length, length: 0), String(k), tidy: tidy).text }
+        text = t.edit(text, NSRange(location: (text as NSString).length - 1, length: 1), "", tidy: tidy).text
+        for k in "78" { text = t.edit(text, NSRange(location: (text as NSString).length, length: 0), String(k), tidy: tidy).text }
+        #expect(text == "346 123-45-678" && TelFormat.full(text, country: ru) == "34612345678")
+        // То же, когда система вписывает мимо вопроса.
+        var s = TelTyping(), out = ""
+        for k in "34612345678" { out = s.replaced(by: out + String(k), tidy: tidy) }
+        #expect(out == "346 123-45-678")
+    }
+
+    @Test func erasingAnAutoCodedNumberEndsEmpty() {
+        let ru = TelCountry.of("RU")!
+        for keys in ["89005550123", "79005550123", "9005550123"] {
+            var t = TelTyping(), text = "", steps = 0
+            let tidy = { (s: String) in TelFormat.card(s, country: ru) }
+            for k in keys { text = t.edit(text, NSRange(location: (text as NSString).length, length: 0), String(k), tidy: tidy).text }
+            #expect(text == "+7 900 555-01-23")
+            while !text.isEmpty, steps < 30 { text = t.edit(text, NSRange(location: (text as NSString).length - 1, length: 1), "", tidy: tidy).text; steps += 1 }
+            #expect(text.isEmpty && steps <= 12, "\(keys): \(steps)")
+        }
+    }
+}
+
 #if os(iOS)
 /// Настоящее поле в окне. Клавиши идут подряд, без хода экрана между ними: на этом системное поле теряло цифры (30.12).
 @MainActor @Suite struct TelFieldLiveTests {
@@ -67,7 +130,8 @@ import LightPlanDomain
         w.layoutIfNeeded()
         defer { w.isHidden = true }
         let f = try #require(field(in: w))
-        for keys in ["89005550123", "79005550123", "9005550123"] {
+        for (keys, want) in [("89005550123", "+7 900 555-01-23"), ("79005550123", "+7 900 555-01-23"), ("9005550123", "+7 900 555-01-23"),
+                             ("34612345678", "346 123-45-678")] {
             f.text = ""; box.phone = ""
             for k in keys {
                 let end = NSRange(location: ((f.text ?? "") as NSString).length, length: 0)
@@ -75,10 +139,10 @@ import LightPlanDomain
                     f.insertText(String(k))
                 }
             }
-            #expect(f.text == "+7 900 555-01-23" && box.phone == f.text, "\(keys) → \(f.text ?? "")")
+            #expect(f.text == want && box.phone == f.text, "\(keys) → \(f.text ?? "")")
             // Экран догнал — номер тот же.
             try await Task.sleep(for: .milliseconds(100))
-            #expect(f.text == "+7 900 555-01-23" && box.phone == f.text, "после перерисовки: \(f.text ?? "")")
+            #expect(f.text == want && box.phone == f.text, "после перерисовки: \(f.text ?? "")")
         }
     }
 }

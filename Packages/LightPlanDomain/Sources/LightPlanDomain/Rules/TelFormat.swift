@@ -166,8 +166,9 @@ public enum TelFormat {
         }
         if d.count > 2, d.hasPrefix("00") { return format("+" + d.dropFirst(2), country: sp) }
         let trunk = !sp.trunk.isEmpty && d.hasPrefix(sp.trunk)
-        // «8 9…» — уже мобильный: ждать остальных цифр незачем.
-        if trunk, let head = sp.example.first, d.dropFirst(sp.trunk.count).first == head {
+        // «8 9…» — уже мобильный: ждать остальных цифр незачем. Где длина гуляет (DE, IT), ждём: городской там
+        // остаётся без кода (решение про ID, 27.08).
+        if trunk, !sp.nsn.isEmpty, let head = sp.example.first, d.dropFirst(sp.trunk.count).first == head, sp.nsnFits(String(d.dropFirst(sp.trunk.count))) {
             return format("+" + sp.cc + d.dropFirst(sp.trunk.count), country: sp)
         }
         if sp.nsnOk(d), trunk || d.hasPrefix(sp.cc) { return format(value, country: sp) }
