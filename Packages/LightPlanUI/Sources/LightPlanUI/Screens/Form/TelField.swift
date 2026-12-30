@@ -38,10 +38,14 @@ struct TelField: View {
     /// Отдаёт номер уже разложенным: `set` кладёт набранное, `get` сразу возвращает, что вышло.
     let text: Binding<String>
     let pal: Palette
+    /// Цифры одной ширины (профиль).
+    var mono = false
+    /// Фокус в обе стороны: `@FocusState` поле UIKit не водит.
+    var focus: Binding<Bool>?
 
     var body: some View {
         #if os(iOS)
-        TelFieldHost(placeholder: placeholder, text: text, ink: UIColor(pal.ink), hint: UIColor(pal.ink8))
+        TelFieldHost(placeholder: placeholder, text: text, ink: UIColor(pal.ink), hint: UIColor(pal.ink8), mono: mono, focus: focus)
         #else
         TextField("", text: text, prompt: Text(placeholder).foregroundStyle(pal.ink8))
         #endif
@@ -54,12 +58,14 @@ private struct TelFieldHost: UIViewRepresentable {
     let text: Binding<String>
     let ink: UIColor
     let hint: UIColor
+    let mono: Bool
+    let focus: Binding<Bool>?
 
-    func makeCoordinator() -> Coordinator { Coordinator(text) }
+    func makeCoordinator() -> Coordinator { Coordinator(text, focus) }
 
     func makeUIView(context: Context) -> UITextField {
         let f = UITextField()
-        f.font = .systemFont(ofSize: 16)
+        f.font = mono ? .monospacedDigitSystemFont(ofSize: 16, weight: .regular) : .systemFont(ofSize: 16)
         f.borderStyle = .none
         f.keyboardType = .phonePad
         f.textContentType = .telephoneNumber
@@ -73,9 +79,17 @@ private struct TelFieldHost: UIViewRepresentable {
 
     func updateUIView(_ f: UITextField, context: Context) {
         context.coordinator.text = text
+        context.coordinator.focus = focus
         f.textColor = ink
         f.attributedPlaceholder = NSAttributedString(string: placeholder, attributes: [.foregroundColor: hint])
         if f.text != text.wrappedValue { f.text = text.wrappedValue }
+        // Следующим тактом: лист может ещё не встать в окно, а смена фокуса пишет в состояние.
+        if let focus, focus.wrappedValue != f.isFirstResponder {
+            DispatchQueue.main.async {
+                if focus.wrappedValue, !f.isFirstResponder { f.becomeFirstResponder() }
+                if !focus.wrappedValue, f.isFirstResponder { f.resignFirstResponder() }
+            }
+        }
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, uiView f: UITextField, context: Context) -> CGSize? {
@@ -86,7 +100,11 @@ private struct TelFieldHost: UIViewRepresentable {
 
     @MainActor final class Coordinator: NSObject, UITextFieldDelegate {
         var text: Binding<String>
-        init(_ text: Binding<String>) { self.text = text }
+        var focus: Binding<Bool>?
+        init(_ text: Binding<String>, _ focus: Binding<Bool>?) { self.text = text; self.focus = focus }
+
+        func textFieldDidBeginEditing(_ f: UITextField) { focus?.wrappedValue = true }
+        func textFieldDidEndEditing(_ f: UITextField) { focus?.wrappedValue = false }
 
         func textField(_ f: UITextField, shouldChangeCharactersIn range: NSRange, replacementString s: String) -> Bool {
             let edit = TelEdit.apply(f.text ?? "", range, s) { text.wrappedValue = $0; return text.wrappedValue }
@@ -100,6 +118,8 @@ private struct TelFieldHost: UIViewRepresentable {
             guard let now = f.text, now != text.wrappedValue else { return }
             text.wrappedValue = now
             f.text = text.wrappedValue
+            // Подсказка iOS может дописать своё ещё раз после этого вызова (30и.12).
+            DispatchQueue.main.async { [text] in if f.text != text.wrappedValue { f.text = text.wrappedValue } }
         }
     }
 }

@@ -11,7 +11,7 @@ struct ProfilePhoneSection: View {
     @Bindable var app: AppModel
     @Environment(\.colorScheme) private var scheme
     @Environment(\.scenePhase) private var phase
-    @FocusState private var focused: Bool
+    @State private var focused = false
     @State private var copied = false
 
     var body: some View {
@@ -69,12 +69,9 @@ struct ProfilePhoneSection: View {
 /// Поле номера: блок кода страны слева, национальная часть справа. Одно на «Профиль» и лист «Ваш номер» (30ж.1).
 struct MyPhoneField: View {
     @Bindable var app: AppModel
-    var focused: FocusState<Bool>.Binding
+    var focused: Binding<Bool>
     @Environment(\.colorScheme) private var scheme
     @State private var countrySheet = false
-    /// Текст поля держим у себя (30и.12): подсказка iOS вставляет номер «в обход» привязки, и «8» уходила из поля, только когда
-    /// оно теряло фокус. Своё состояние + повторная запись на следующем такте убирают её сразу.
-    @State private var text = ""
 
     var body: some View {
         let pal = Palette(scheme)
@@ -90,20 +87,10 @@ struct MyPhoneField: View {
                 .background(pal.field, in: Capsule())
             }
             .buttonStyle(.plain)
-            TextField("", text: $text, prompt: Text(TelFormat.nationalFormatted(country.example, country: country)).foregroundStyle(pal.ink8))
-                .font(.system(size: 16).monospacedDigit()).foregroundStyle(pal.ink)
-                .focused(focused)
-                .phoneKeyboard()
-                .onAppear { text = TelFormat.national(of: app.myPhone, country: app.telCountry) }
-                .onChange(of: text) { _, v in
-                    app.typeMyNational(v)
-                    let shown = TelFormat.national(of: app.myPhone, country: app.telCountry)
-                    if shown != v { DispatchQueue.main.async { text = shown } }
-                }
-                .onChange(of: app.myPhone) { _, _ in
-                    let shown = TelFormat.national(of: app.myPhone, country: app.telCountry)
-                    if shown != text { text = shown }
-                }
+            TelField(placeholder: TelFormat.nationalFormatted(country.example, country: country),
+                     text: Binding(get: { TelFormat.national(of: app.myPhone, country: app.telCountry) },
+                                   set: { app.typeMyNational($0) }),
+                     pal: pal, mono: true, focus: focused)
         }
         .sheet(isPresented: $countrySheet) { CountrySheet(app: app) }
     }
@@ -213,15 +200,5 @@ struct CountrySheet: View {
     private func choose(_ c: TelCountry) {
         app.pickTelCountry(c)
         dismiss()
-    }
-}
-
-private extension View {
-    @ViewBuilder func phoneKeyboard() -> some View {
-        #if os(iOS)
-        self.keyboardType(.phonePad).textContentType(.telephoneNumber)
-        #else
-        self
-        #endif
     }
 }
