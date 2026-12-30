@@ -8,11 +8,11 @@ SUPPORTS_MACCATALYST = NO
 SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO
 LD_RUNPATH_SEARCH_PATHS = $(inherited) @executable_path/Frameworks
 // Общая папка с виджетом (30б.1): group.$(LP_APP_ID) — у основного и у каждого слота своя.
-// Папка обмена с Отбором (31.16, проба) — только у тестовых «LP …»: в основном «Light Plan» настоящие съёмки. Выбор по
-// идентификатору, как у значка ниже.
-LP_RIGHTS_Novopashin_LightPlan = Config/LightPlan-iOS.entitlements
+// Папка обмена с Отбором (31.16) — только у основного «Light Plan» (Алексей 31.12 «Да, включай»): выдуманные съёмки тестовых
+// «LP …» легли бы в Отбор рядом с настоящими. Выбор по идентификатору, как у значка ниже.
+LP_RIGHTS_Novopashin_LightPlan = Config/LightPlan-iOS-Exchange.entitlements
 LP_RIGHTS = $(LP_RIGHTS_$(PRODUCT_BUNDLE_IDENTIFIER:identifier))
-CODE_SIGN_ENTITLEMENTS = $(LP_RIGHTS:default=Config/LightPlan-iOS-Exchange.entitlements)
+CODE_SIGN_ENTITLEMENTS = $(LP_RIGHTS:default=Config/LightPlan-iOS.entitlements)
 
 // Info.plist собирается из этих ключей. Только портрет (docs/17 § 19): веб этого
 // не умеет и показывает плашку, натив запрещает поворот сам.

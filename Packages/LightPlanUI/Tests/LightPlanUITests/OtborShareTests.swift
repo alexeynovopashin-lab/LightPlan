@@ -125,7 +125,13 @@ struct OtborShareTests {
         #expect(plan() == nil)
     }
 
-    @Test func mainAppStaysOut() { #expect(OtborShare.live(bundleID: "Novopashin.LightPlan") == nil) }
+    /// Выдуманные съёмки тестовых копий в Отбор не попадают; обмен — у основного приложения (Алексей 31.12).
+    @Test func onlyTheMainAppExchanges() {
+        #expect(OtborShare.allowed(bundleID: "Novopashin.LightPlan"))
+        for id in ["Novopashin.LightPlan.slotA", "Novopashin.LightPlan.slotB", "Novopashin.LightPlan.Widget", nil] {
+            #expect(!OtborShare.allowed(bundleID: id) && OtborShare.live(bundleID: id) == nil, "\(id ?? "nil")")
+        }
+    }
 
     /// Общий пример для обеих сторон: свадьба засева на 12 точек, телефоны выдуманные. `LP_WRITE_OTBOR=1` переписывает файл.
     @Test func sharedExampleIsWhatWeWrite() async throws {

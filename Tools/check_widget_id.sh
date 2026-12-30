@@ -35,11 +35,11 @@ group_of() {   # таргет, адрес
 
 verdict() {   # ждём адрес; приложение, виджет, папка приложения, папка виджета; где
   local bad=0 own="group.$1"
-  # Обмен с Отбором (31.16): вторая папка — только у тестовых «LP …», у основного и у виджета её быть не должно.
-  [ "$1" != "$MAIN_BID" ] && [ "$4" = "$(printf '%s\n' "$own" "$EXCHANGE" | joined)" ] && own="$4"
+  # Обмен с Отбором (31.16): вторая папка — у основного обязательна, у тестовых «LP …» и у виджета её быть не должно.
+  [ "$1" = "$MAIN_BID" ] && own="$(printf '%s\n' "$own" "$EXCHANGE" | joined)"
   [ "$2" = "$1" ] || { echo "$6: error: приложение $2, ждали $1"; bad=1; }
   [ "$3" = "$1.Widget" ] || { echo "$6: error: виджет ${3:-нет}, ждали $1.Widget"; bad=1; }
-  [ "$4" = "$own" ] || { echo "$6: error: папка приложения ${4:-нет}, ждали group.$1"; bad=1; }
+  [ "$4" = "$own" ] || { echo "$6: error: папка приложения ${4:-нет}, ждали $own"; bad=1; }
   [ "$5" = "group.$1" ] || { echo "$6: error: папка виджета ${5:-нет}, ждали group.$1"; bad=1; }
   [ $bad = 0 ] && echo "адреса: приложение $2, виджет $3, папка $4 — ок"
   return $bad
@@ -96,13 +96,15 @@ case "${1:-}" in
       && { echo "selftest: виджет с адресом приложения не пойман"; fail=1; }
     verdict "$MAIN_BID.slotA" "$MAIN_BID.slotA" "$MAIN_BID.slotA.Widget" "group.$MAIN_BID" "group.$MAIN_BID.slotA" self > /dev/null \
       && { echo "selftest: чужая папка не поймана"; fail=1; }
-    # Папка обмена: тестовому можно, основному, виджету и вместо своей — нельзя.
+    # Папка обмена: основному нужна, тестовому, виджету и вместо своей — нельзя.
     a="group.$MAIN_BID.slotA"; both="$(printf '%s\n' "$a" "$EXCHANGE" | joined)"; mboth="$(printf '%s\n' "group.$MAIN_BID" "$EXCHANGE" | joined)"
-    verdict "$MAIN_BID.slotA" "$MAIN_BID.slotA" "$MAIN_BID.slotA.Widget" "$both" "$a" self > /dev/null \
-      || { echo "selftest: папка обмена у тестового не принята"; fail=1; }
     verdict "$MAIN_BID" "$MAIN_BID" "$MAIN_BID.Widget" "$mboth" "group.$MAIN_BID" self > /dev/null \
-      && { echo "selftest: папка обмена у основного не поймана"; fail=1; }
-    verdict "$MAIN_BID.slotA" "$MAIN_BID.slotA" "$MAIN_BID.slotA.Widget" "$both" "$both" self > /dev/null \
+      || { echo "selftest: папка обмена у основного не принята"; fail=1; }
+    verdict "$MAIN_BID" "$MAIN_BID" "$MAIN_BID.Widget" "group.$MAIN_BID" "group.$MAIN_BID" self > /dev/null \
+      && { echo "selftest: основной без папки обмена не пойман"; fail=1; }
+    verdict "$MAIN_BID.slotA" "$MAIN_BID.slotA" "$MAIN_BID.slotA.Widget" "$both" "$a" self > /dev/null \
+      && { echo "selftest: папка обмена у тестового не поймана"; fail=1; }
+    verdict "$MAIN_BID" "$MAIN_BID" "$MAIN_BID.Widget" "$mboth" "$mboth" self > /dev/null \
       && { echo "selftest: папка обмена у виджета не поймана"; fail=1; }
     verdict "$MAIN_BID.slotA" "$MAIN_BID.slotA" "$MAIN_BID.slotA.Widget" "$EXCHANGE" "$a" self > /dev/null \
       && { echo "selftest: папка обмена вместо своей не поймана"; fail=1; }

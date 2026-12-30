@@ -3,16 +3,18 @@ import LightPlanCore
 import LightPlanData
 import LightPlanDomain
 
-/// Общая папка Light Plan и Отбора на одном iPhone (31.16, проба до iCloud). Чужой файл только читается, свой пишется целиком.
+/// Общая папка Light Plan и Отбора на одном iPhone (31.16, до iCloud). Чужой файл только читается, свой пишется целиком.
 /// Работа с диском идёт вне главного потока, по одной за раз.
 actor OtborShare {
     private let dir: URL
     init(dir: URL) { self.dir = dir }
 
-    /// Только у тестовых «LP …»: в основном приложении настоящие съёмки, а проба — на выдуманной.
+    /// Только у основного приложения (Алексей 31.12): съёмки тестовых «LP …» выдуманы, в Отборе им не место.
+    static func allowed(bundleID: String?) -> Bool { bundleID == "Novopashin.LightPlan" }
+
     static func live(bundleID: String? = Bundle.main.bundleIdentifier) -> OtborShare? {
         #if os(iOS)
-        guard let id = bundleID, !WidgetFeed.isMainApp(bundleID: id),
+        guard allowed(bundleID: bundleID),
               let dir = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: OtborExchange.group)
         else { return nil }
         return OtborShare(dir: dir)

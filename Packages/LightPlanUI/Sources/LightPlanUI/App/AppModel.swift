@@ -400,7 +400,7 @@ public final class AppModel {
     var netHub: NetworkPolicyHub?
     /// Файл виджета в общей папке (30б.1); `nil` — в тестах, снимках и на Mac.
     var widgetShare: WidgetShare?
-    /// Общая папка с Отбором (31.16, проба); `nil` — в основном «Light Plan», в тестах, снимках и на Mac.
+    /// Общая папка с Отбором (31.16); `nil` — у тестовых «LP …», в тестах, снимках и на Mac.
     @ObservationIgnored var otbor: OtborShare?
     @ObservationIgnored var otborSync: Task<Void, Never>?
     /// Экран активности на заблокированном телефоне (30б.3); `nil` — в тестах, снимках и на Mac. Что запрошено, помнит только память:
@@ -787,7 +787,7 @@ public final class AppModel {
         model.attachContacts()      // клиенты в Контактах iPhone — пишет только обычный «Light Plan» (К7)
         model.plannerNeedsPhone = true   // без номера планировщик не открывается (30ж.1)
         model.widgetShare = WidgetShare.live()
-        model.otbor = OtborShare.live()  // обмен с Отбором — пока только у тестовых «LP …» (31.16)
+        model.otbor = OtborShare.live()  // обмен с Отбором — только у основного приложения (31.16)
         model.syncOtbor()
         model.attachActivity()      // экран активности: плашка на экране блокировки, пока идёт съёмка (30б.3)
         model.publishWidget()       // место «Света» — виджету на главном экране (30б.1)
