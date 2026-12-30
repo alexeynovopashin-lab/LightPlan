@@ -112,6 +112,8 @@ struct TelLine: View {
 struct TelAsk: View {
     let entry: TelEntry
     let book: TelBook
+    /// Слова над странами: `tel.ccAsk` или «нужен мобильный».
+    var says = "tel.ccAsk"
     let pick: (TelCountry) -> Void
     @State private var finding = false
     @Environment(\.colorScheme) private var scheme
@@ -119,7 +121,7 @@ struct TelAsk: View {
     var body: some View {
         let pal = Palette(scheme), t = book.lexicon, loc = Locale(identifier: book.lexicon.code)
         VStack(alignment: .leading, spacing: 8) {
-            Text(t.t("tel.ccAsk")).font(.system(size: 13)).foregroundStyle(pal.ink4)
+            Text(t.t(says)).font(.system(size: 13)).foregroundStyle(pal.ink4)
                 .fixedSize(horizontal: false, vertical: true)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
@@ -130,7 +132,7 @@ struct TelAsk: View {
                 }
             }
         }
-        .shotNode("tel.ask", text: t.t("tel.ccAsk"))
+        .shotNode("tel.ask", text: t.t(says))
         .sheet(isPresented: $finding) { CountrySheet(book: book, current: entry.country, choose: pick) }
     }
 

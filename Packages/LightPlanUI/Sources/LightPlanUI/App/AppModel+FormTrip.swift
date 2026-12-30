@@ -91,7 +91,7 @@ extension AppModel {
     /// Номера съёмки, какие приложение знает (веб `shootPhones`): свой, клиента, заказа, людей.
     func shootPhones(_ f: EventForm) -> [String] {
         var seen = Set<String>(), out: [String] = []
-        for v in [myPhone, f.clientPhone, f.orderPhone] + f.persons.map(\.phone) {
+        for v in [ownPhone, f.clientPhone, f.orderPhone] + f.persons.map(\.phone) {
             let d = TelFormat.full(v, country: telCountry)
             if !d.isEmpty, seen.insert(d).inserted { out.append(d) }
         }

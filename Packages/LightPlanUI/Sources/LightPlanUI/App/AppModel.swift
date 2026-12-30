@@ -372,6 +372,8 @@ public final class AppModel {
     var draftTask: Task<Void, Never>?
     /// Последний зафиксированный номер владельца (веб `myTelSnap`): смена считается от него.
     var telSnap: String?
+    /// Набранное в поле своего номера, пока это не мобильный: записан по-прежнему старый номер.
+    var telDraft: String?
 
     /// Внутренний, а не закрытый: форма записи (`AppModel+Form`) правит список записей.
     var snapshot: Snapshot

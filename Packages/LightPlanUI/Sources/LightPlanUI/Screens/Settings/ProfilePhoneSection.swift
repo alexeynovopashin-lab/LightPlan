@@ -22,11 +22,11 @@ struct ProfilePhoneSection: View {
         .padding(.vertical, 8).padding(.horizontal, 10)
         .background(Palette(scheme).sheet, in: Capsule())
         .padding(.horizontal, 24).padding(.vertical, 8)
-        .onChange(of: focused) { _, on in if !on { app.commitMyPhone() } }
-        .onChange(of: phase) { _, _ in app.commitMyPhone() }
+        .onChange(of: focused) { _, on in if !on { app.commitMyPhone(leaving: false) } }
+        .onChange(of: phase) { _, _ in app.commitMyPhone(leaving: false) }
         .onDisappear { app.commitMyPhone() }
 
-        MyPhoneCountryAsk(app: app, hint: false)
+        MyPhoneCountryAsk(app: app, sheet: false)
             .padding(.horizontal, 24)
 
         SecLabel(text: t.t("set.appId"))
@@ -47,8 +47,7 @@ struct ProfilePhoneSection: View {
     }
 
     private func idTitle(_ t: Lexicon) -> String {
-        if !app.myAppId.isEmpty { return app.myAppId }
-        return app.myPhone.isEmpty ? t.t("set.appIdNone") : t.t("set.appIdNotMobile")
+        app.myAppId.isEmpty ? t.t("set.appIdNone") : app.myAppId
     }
 
     private func copy() {
@@ -83,6 +82,10 @@ struct MyPhoneField: View {
         TelLine(placeholder: TelFormat.nationalFormatted(c.example, country: c), box: box, book: app.telBook, focus: focused)
             .onChange(of: app.myPhone, initial: true) { _, _ in follow() }
             .onChange(of: app.telCountry) { _, _ in follow() }
+            #if os(iOS)
+            // Подсказка под полем не должна остаться за клавиатурой.
+            .onChange(of: MyPhoneCountryAsk.speaks(app)) { _, on in if on { box.numberField?.revealInScroll(below: 110, after: 0.1) } }
+            #endif
     }
 
     private func follow() {
@@ -91,23 +94,34 @@ struct MyPhoneField: View {
     }
 }
 
-/// Номер не подходит выбранной стране: молчать нельзя — спрашиваем. `hint` — лист «Ваш номер»: номер набран
-/// целиком, но он не мобильный: без слова «Готово» было бы серым без объяснения.
+/// Номер не подходит выбранной стране: молчать нельзя — спрашиваем. Набран целиком, но не мобильный — говорим:
+/// своим номером он не станет. `sheet` — лист «Ваш номер», иначе «Профиль».
 struct MyPhoneCountryAsk: View {
     @Bindable var app: AppModel
-    let hint: Bool
+    let sheet: Bool
     @Environment(\.colorScheme) private var scheme
+
+    private static func entry(_ app: AppModel) -> TelEntry { TelEntry(stored: app.myPhone, home: app.telCountry) }
+    private static func whole(_ app: AppModel) -> Bool { TelFormat.isComplete(app.myPhone, country: app.telCountry) }
+
+    /// Под полем есть что сказать.
+    static func speaks(_ app: AppModel) -> Bool {
+        guard !app.myPhone.isEmpty, !app.hasPlannerPhone else { return false }
+        let e = entry(app)
+        return e.unfit || whole(app) || !e.fitting.isEmpty
+    }
 
     var body: some View {
         let t = app.lexicon
-        let e = TelEntry(stored: app.myPhone, home: app.telCountry)
-        if e.unfit || (!app.myPhone.isEmpty && app.myAppId.isEmpty && !e.fitting.isEmpty) {
-            TelAsk(entry: e, book: app.telBook) { c in
+        let e = Self.entry(app), whole = Self.whole(app)
+        if e.unfit || (Self.speaks(app) && !e.fitting.isEmpty) {
+            // Городской своей страны — не «чужой номер»: сначала говорим, что нужен мобильный.
+            TelAsk(entry: e, book: app.telBook, says: whole ? "set.appIdNotMobile" : "tel.ccAsk") { c in
                 app.pickTelCountry(c)
                 // Лист фиксирует номер сам, на «Готово»: крестик не должен оставить смену в цепочке прежних ID.
-                if !hint { app.commitMyPhone() }
+                if !sheet { app.commitMyPhone(leaving: false) }
             }
-        } else if hint, !app.hasPlannerPhone, TelFormat.isComplete(app.myPhone, country: app.telCountry) {
+        } else if Self.speaks(app) {
             Text(t.t("set.appIdNotMobile")).font(.system(size: 13)).foregroundStyle(Palette(scheme).ink4)
                 .shotNode("phone.notMobile", text: t.t("set.appIdNotMobile"))
         }

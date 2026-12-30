@@ -169,7 +169,7 @@ struct PhoneSheet: View {
                 Section {
                     MyPhoneField(app: app, focused: $focused)
                         .shotNode("phone.field")
-                    MyPhoneCountryAsk(app: app, hint: true)
+                    MyPhoneCountryAsk(app: app, sheet: true)
                 } footer: {
                     Text(t.t("phone.why"))
                         .shotNode("phone.why", text: t.t("phone.why"))

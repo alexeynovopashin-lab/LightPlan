@@ -522,7 +522,7 @@ struct PhoneGateTests {
         ru.typeMyNational("916 123-45-67")
         ru.pickTelCountry(TelCountry.of("BY")!)
         // Десять цифр белорусскому номеру много: код не приписываем, номер цел, ID нет (30.12).
-        #expect(ru.telCountry.iso == "BY" && TelFormat.digits(ru.myPhone) == "9161234567" && ru.myAppId.isEmpty)
+        #expect(ru.telCountry.iso == "BY" && TelFormat.digits(ru.myPhone) == "9161234567" && !ru.hasPlannerPhone)
         ru.pickTelCountry(TelCountry.of("RU")!)
         #expect(ru.myPhone == "+7 916 123-45-67")
         let es = model()
@@ -530,6 +530,43 @@ struct PhoneGateTests {
         #expect(es.myAppId.isEmpty && !es.myPhone.hasPrefix("+"))
         es.pickTelCountry(TelCountry.of("ES")!)
         #expect(es.myPhone == "+34 612 345 678" && es.hasPlannerPhone)
+    }
+
+    /// Своим номером может быть только мобильный, во всех приложениях (Алексей 31.12).
+    @Test func onlyAMobileBecomesTheOwnersNumber() {
+        let empty = model()
+        empty.typeMyNational("495 000-00-00")
+        #expect(empty.myPhone == Self.landline, "набранное видно в поле")
+        #expect(empty.ownPhone.isEmpty && empty.myAppId.isEmpty)
+        empty.commitMyPhone()
+        #expect(empty.myPhone.isEmpty, "ушли из «Профиля»: городской не записан")
+
+        let app = model()
+        app.setMyPhone(Self.mobile)
+        app.commitMyPhone()
+        for bad in [Self.landline, "+7 900 0", "+34 912 34 56 78", "+3"] {
+            app.typeMyNational(bad)
+            app.commitMyPhone(leaving: false)
+            #expect(!app.hasPlannerPhone && !app.myPhone.isEmpty, "\(bad): стоит в поле")
+            #expect(app.ownPhone == Self.mobile && app.myAppId == "id79000000000", "\(bad): прежний номер цел")
+            app.commitMyPhone()
+            #expect(app.myPhone == Self.mobile && app.telCountry.iso == "RU", "\(bad): вернулся прежний и его страна")
+        }
+        #expect(app.myPreviousIds.isEmpty, "смены номера не было")
+
+        // Недонабранное не закрывает планировщик человеку, у которого номер есть.
+        app.typeMyNational("495 000-00-00")
+        app.openTab(.planner)
+        #expect(app.tab == .planner && !app.phoneAskOpen)
+
+        // Стереть номер по-прежнему можно, сменить на другой мобильный — тоже, прежний ID остаётся.
+        app.typeMyNational("")
+        app.typeMyNational("900 000-00-01")
+        app.commitMyPhone()
+        #expect(app.myAppId == "id79000000001" && app.myPreviousIds.map(\.was) == ["id79000000000"])
+        app.typeMyNational("")
+        app.commitMyPhone()
+        #expect(app.ownPhone.isEmpty)
     }
 
     /// Российский номер без «+» (старый файл веба) не уводит в чужую страну и по-прежнему даёт ID.
