@@ -456,6 +456,10 @@
   link from pasted text, `chat` adds the ready message (Telegram, WhatsApp `?text=`, SMS `&body=`; Apple documents only the number, body works in the 26.5 simulator); other chats: text copied,
   note under the button. `AppModel+Handover`: same person as the head's «написать» (`shootReach`), nobody to write to → `ShareLink`. The app never sets «сдано» itself: chat opened →
   `handoverAsk` → «Отправили?». Row to paste is hidden before the shoot (`.ahead`). Shots: `-LPShotSheet card -LPShotHand link|ask|done`.
+- **Exchange with Otbor (31.16, contract approved by Alexey 30.12.2026, `platform_hub:CONTRACTS/otbor_exchange.md`).** Trial through App Group `group.Novopashin.exchange`, **test copies «LP …» only**: the main id has neither the right (`LP_RIGHTS` in `Config/iOS.xcconfig`) nor `OtborShare.live`.
+  Rules `Rules/OtborExchange.swift`, disk + model `App/AppModel+Otbor.swift`, shared example `Fixtures/otbor_plan.json` (rewrite: `TEST_RUNNER_LP_WRITE_OTBOR=1`; copy lives in the hub, keep equal). `plan.json` is ours, `delivery.json` is Otbor's, nobody writes the other's file.
+  Both files carry `ownerId` in the header; until the headers match only our header changes, no shoot is collected or written. `cancelled` comes from the bin only — a missing shoot proves nothing (reinstall). An unreadable `plan.json` is left alone (revisions would restart).
+  Last seen delivery revision + the link Otbor set: `snapshot.extra["otborSeen"]`; a withdrawal removes only that link, not one pasted by hand. `state == culled` is read but shown nowhere yet. Not done: iCloud, the user's switch, `stageId`.
 - **On the line through someone (Поле-2, Alexey 25.10).** `Session.via` (`ContactVia`: relation organizer/girlfriend/friend/relative + name + phone, key `via` `{r,n,tel}`;
   web does not know it and drops it on re-save — like К1) — form row «На связи через» (`EventForm.viaRelation/viaName/viaPhone`, `FormShape.showsVia`: the six genres with a private
   client; deliberately **not** a `FormField` case — that enum is compared with the web's table), collapsed while empty. In the dossier the person is a `ClientPerson` with

@@ -398,6 +398,9 @@ public final class AppModel {
     var netHub: NetworkPolicyHub?
     /// Файл виджета в общей папке (30б.1); `nil` — в тестах, снимках и на Mac.
     var widgetShare: WidgetShare?
+    /// Общая папка с Отбором (31.16, проба); `nil` — в основном «Light Plan», в тестах, снимках и на Mac.
+    @ObservationIgnored var otbor: OtborShare?
+    @ObservationIgnored var otborSync: Task<Void, Never>?
     /// Экран активности на заблокированном телефоне (30б.3); `nil` — в тестах, снимках и на Mac. Что запрошено, помнит только память:
     /// «студийный режим» и «убрали с экрана блокировки» — на съёмку, а не на установку (`AppModel+Activity.swift`).
     @ObservationIgnored var activityHost: (any ActivityHosting)?
@@ -781,6 +784,8 @@ public final class AppModel {
         model.attachContacts()      // клиенты в Контактах iPhone — пишет только обычный «Light Plan» (К7)
         model.plannerNeedsPhone = true   // без номера планировщик не открывается (30ж.1)
         model.widgetShare = WidgetShare.live()
+        model.otbor = OtborShare.live()  // обмен с Отбором — пока только у тестовых «LP …» (31.16)
+        model.syncOtbor()
         model.attachActivity()      // экран активности: плашка на экране блокировки, пока идёт съёмка (30б.3)
         model.publishWidget()       // место «Света» — виджету на главном экране (30б.1)
         model.watchWidgetForecast() // и оценка заката, когда придёт прогноз (30б.2в-5)
@@ -985,6 +990,7 @@ public final class AppModel {
         syncCalendarMirror()    // и событие в Календаре iPhone — тоже (30.2)
         syncContacts()          // и клиенты в Контактах iPhone (К7)
         publishWidget()         // и виджет на главном экране: съёмки ближайших дней (30б.2)
+        syncOtbor()             // и план съёмок для Отбора (31.16)
         syncActivity()          // и плашка на экране блокировки: идёт ли съёмка, на какой она точке (30б.3)
         guard let store else { after?(); return }
         // После восстановления из облака (31.1) не пишем и не зовём `after`: оно стирает файлы картинок, ушедших из

@@ -1,0 +1,129 @@
+{
+  "ownerId" : "id79000000009",
+  "plans" : [
+    {
+      "cancelled" : false,
+      "clientName" : "Анна и Игорь",
+      "day" : "2026-12-30",
+      "deadline" : "2027-03-30",
+      "delivered" : false,
+      "end" : 1560,
+      "endKnown" : true,
+      "genre" : "wedding",
+      "ownerId" : "id79000000009",
+      "people" : [
+        {
+          "name" : "Анна и Игорь",
+          "phone" : "+7 900 000-00-01",
+          "role" : "client"
+        },
+        {
+          "name" : "Анна",
+          "phone" : "+7 900 000-00-01",
+          "role" : "pair"
+        },
+        {
+          "name" : "Игорь",
+          "phone" : "+7 900 000-00-02",
+          "role" : "pair"
+        }
+      ],
+      "revision" : 1,
+      "schema" : 1,
+      "shootId" : "sd_today_wed",
+      "stages" : [
+        {
+          "end" : 540,
+          "hoursAuto" : false,
+          "name" : "Сборы невесты",
+          "place" : "Гостиница «Магистрат»",
+          "start" : 480
+        },
+        {
+          "end" : 640,
+          "hoursAuto" : false,
+          "name" : "Сборы жениха",
+          "place" : "Гостиница «Магистрат»",
+          "start" : 600
+        },
+        {
+          "end" : 720,
+          "hoursAuto" : false,
+          "name" : "Выездная регистрация",
+          "place" : "Парк у реки",
+          "start" : 660
+        },
+        {
+          "end" : 900,
+          "hallId" : "sd_h_edison",
+          "hoursAuto" : false,
+          "name" : "Пара в студии",
+          "place" : "Томсон, зал Эдисон",
+          "start" : 780,
+          "studioId" : "sd_st_tomson"
+        },
+        {
+          "end" : 870,
+          "hoursAuto" : false,
+          "name" : "Обед",
+          "place" : "Ресторан «Соль»",
+          "start" : 840
+        },
+        {
+          "end" : 960,
+          "hoursAuto" : false,
+          "name" : "Прогулка",
+          "place" : "Дом с драконами",
+          "start" : 900
+        },
+        {
+          "end" : 990,
+          "hoursAuto" : false,
+          "name" : "Фотозона",
+          "place" : "Ресторан «Соль»",
+          "start" : 960
+        },
+        {
+          "end" : 1060,
+          "hoursAuto" : false,
+          "name" : "Банкет",
+          "place" : "Ресторан «Соль»",
+          "start" : 1000
+        },
+        {
+          "end" : 1130,
+          "hoursAuto" : false,
+          "name" : "Первый танец",
+          "place" : "Ресторан «Соль»",
+          "start" : 1100
+        },
+        {
+          "end" : 1180,
+          "hoursAuto" : false,
+          "name" : "Прогулка на закате",
+          "place" : "Набережная",
+          "start" : 1150
+        },
+        {
+          "end" : 1200,
+          "hoursAuto" : false,
+          "name" : "Букет невесты",
+          "place" : "Набережная",
+          "start" : 1180
+        },
+        {
+          "end" : 1260,
+          "hoursAuto" : false,
+          "name" : "Торт",
+          "place" : "Ресторан «Соль»",
+          "start" : 1230
+        }
+      ],
+      "start" : 480,
+      "title" : "Свадьба · Анна и Игорь",
+      "updatedAt" : "2026-12-30T05:00:00Z",
+      "zone" : "Asia/Tomsk"
+    }
+  ],
+  "schema" : 1
+}
