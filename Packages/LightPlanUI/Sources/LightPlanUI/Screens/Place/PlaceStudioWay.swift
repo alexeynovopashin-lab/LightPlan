@@ -334,7 +334,9 @@ struct PlaceStudioWay: View {
     private func slit(_ pal: Palette) -> some View { Rectangle().fill(pal.surface).frame(height: 1) }
 
     private func field(_ ph: String, _ key: WritableKeyPath<StudioDraft, String>, _ f: Field, _ pal: Palette) -> some View {
-        TextField("", text: Binding(get: { draft?[keyPath: key] ?? "" }, set: { draft?[keyPath: key] = $0 }),
+        // Телефон студии — как остальные номера: с кодом страны.
+        let tidy = { (v: String) in f == .phone ? TelFormat.card(v, country: app.telCountry) : v }
+        return TextField("", text: Binding(get: { tidy(draft?[keyPath: key] ?? "") }, set: { draft?[keyPath: key] = tidy($0) }),
                   prompt: Text(ph).foregroundStyle(pal.ink8))
             .font(.system(size: 16)).foregroundStyle(pal.ink)
             .textFieldStyle(.plain)

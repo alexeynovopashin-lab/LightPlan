@@ -703,11 +703,10 @@ struct FormScreen: View {
         Binding(get: { app.form?[keyPath: kp] ?? "" }, set: { v in edit { $0[keyPath: kp] = v } })
     }
 
-    /// Телефон разбивается на разряды на ходу; вставка и автозаполнение узнаются по росту цифр.
+    /// Телефон разбивается на разряды на ходу; записанный раньше с «8» стоит в поле тоже с кодом страны.
     private func phone(_ kp: WritableKeyPath<EventForm, String>) -> Binding<String> {
-        Binding(get: { app.form?[keyPath: kp] ?? "" }, set: { v in
-            let old = (app.form?[keyPath: kp] ?? "").filter(\.isNumber).count
-            let shown = TelFormat.typed(v, previousDigits: old, country: app.telCountry)
+        Binding(get: { TelFormat.card(app.form?[keyPath: kp] ?? "", country: app.telCountry) }, set: { v in
+            let shown = TelFormat.card(v, country: app.telCountry)
             edit { $0[keyPath: kp] = shown }
         })
     }
@@ -715,13 +714,12 @@ struct FormScreen: View {
     private func person(_ i: Int, name: Bool, phone isPhone: Bool = false) -> Binding<String> {
         Binding(get: {
             guard let p = app.form?.persons, i < p.count else { return "" }
-            return isPhone ? p[i].phone : p[i].name
+            return isPhone ? TelFormat.card(p[i].phone, country: app.telCountry) : p[i].name
         }, set: { v in
             edit { f in
                 guard i < f.persons.count else { return }
                 if isPhone {
-                    let old = f.persons[i].phone.filter(\.isNumber).count
-                    f.persons[i].phone = TelFormat.typed(v, previousDigits: old, country: app.telCountry)
+                    f.persons[i].phone = TelFormat.card(v, country: app.telCountry)
                 } else {
                     f.persons[i].name = v
                 }

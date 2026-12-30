@@ -66,7 +66,7 @@ struct OrgStateTests {
         app.closeOrgCard()
         let rows = app.contacts.flatMap(\.rows)
         #expect(Set(rows.map { app.contactRole($0) }) == ["Директор", "Контактное лицо", "маркетолог"], "роли — словами")
-        #expect(app.orgRecord("o1")?.directorPhone == "8 916 222-33-44", "телефон директора причёсан, как остальные")
+        #expect(app.orgRecord("o1")?.directorPhone == "+7 916 222-33-44", "телефон директора причёсан, как остальные")
     }
 
     @Test func blankPersonRowIsDroppedOnCloseAndMakesNoOrgFromADraft() {
@@ -180,7 +180,11 @@ struct OrgStateTests {
     @Test func phoneIsCombedWhileTyping() {
         let app = model(orgs: [named("o1", "A")])
         app.setOrgPhone("o1", "9234443322")
-        #expect(app.orgs[0].phone == "8 923 444-33-22" || app.orgs[0].phone == "+7 923 444-33-22", "номер причёсан: \(app.orgs[0].phone)")
+        #expect(app.orgs[0].phone == "+7 923 444-33-22", "номер причёсан: \(app.orgs[0].phone)")
+        // Автозаполнение: номер с семёркой без плюса приходит по цифре (30.12: съезжал в «8 792…»).
+        app.setOrgPhone("o1", "")
+        for ch in "79234443322" { app.setOrgPhone("o1", app.orgs[0].phone + String(ch)) }
+        #expect(app.orgs[0].phone == "+7 923 444-33-22", "по цифре: \(app.orgs[0].phone)")
     }
 
     @Test func docLinkTakesTheChosenKindAndOwnPaperCanBeRemoved() {

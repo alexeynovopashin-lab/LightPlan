@@ -58,7 +58,7 @@ struct ContactsScreen: View {
     private func group(_ g: PhoneBook.Group, _ gi: Int, _ pal: Palette) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
-                Text(TelFormat.format(g.phone, country: app.telCountry, pasted: true))
+                Text(TelFormat.shown(g.phone, country: app.telCountry))
                     .font(.system(size: 16).monospacedDigit()).tracking(0.2)
                     .foregroundStyle(g.live ? pal.ink : pal.ink5).lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -95,7 +95,7 @@ struct ContactsScreen: View {
         }
         .buttonStyle(.plain)
         .shotNode("contacts.call.\(gi)")
-        .accessibilityLabel(TelFormat.format(g.phone, country: app.telCountry, pasted: true))
+        .accessibilityLabel(TelFormat.shown(g.phone, country: app.telCountry))
     }
 
     /// `.ph-card`: знак жанра или города 15, заголовок 13, справа «роль · имя» 11; строки разделены линией.

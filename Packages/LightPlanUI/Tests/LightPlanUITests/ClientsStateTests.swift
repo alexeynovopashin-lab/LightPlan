@@ -196,7 +196,7 @@ struct ClientsStateTests {
         let app = model(snapshot: snap)
         app.openClients()
         let row = app.clientRows()[0]
-        #expect(row.title == "8 913 787-97-07" && row.subtitle == app.lexicon.t("cl.noShoots"))
+        #expect(row.title == "+7 913 787-97-07" && row.subtitle == app.lexicon.t("cl.noShoots"))
         app.openClient(row)
         #expect(app.org.clientCardId == "c1")
     }

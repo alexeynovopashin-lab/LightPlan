@@ -106,11 +106,10 @@ extension AppModel {
         editClient(id) { if $0.people.indices.contains(i) { $0.people[i].name = name } }
     }
 
-    /// Телефон человека: причёсывается на лету, как в форме («9234443322» → «8 923 444-33-22»). Новые съёмки с этим
+    /// Телефон человека: причёсывается на лету, как в форме («9234443322» → «+7 923 444-33-22»). Новые съёмки с этим
     /// номером найдут клиента; прошлые свои номера не переписывают (§ 3.5). Ушедший номер ложится в архив при «Назад».
     func setClientPersonPhone(_ id: String, at i: Int, _ raw: String) {
-        let old = (clientRecord(id)?.people[safe: i]?.phone ?? "").filter(\.isNumber).count
-        let typed = TelFormat.typed(raw, previousDigits: old, country: telCountry)
+        let typed = TelFormat.card(raw, country: telCountry)
         editClient(id) { if $0.people.indices.contains(i) { $0.people[i].phone = typed } }
     }
 
@@ -157,6 +156,7 @@ extension AppModel {
     /// Имя клиента словами экрана: пара — «Анна и Иван», без имени — первый номер или «Без имени».
     func clientTitle(_ c: Client) -> String {
         let t = ClientBook.title(of: c, and: lexicon.t("card.and"))
+        if c.people.contains(where: { $0.phone == t }) { return TelFormat.shown(t, country: telCountry) }
         return t.isEmpty ? lexicon.t("cl.noName") : t
     }
 
@@ -175,7 +175,7 @@ extension AppModel {
         ClientBook.twins(of: id, clients: snapshot.clients, sessions: snapshot.sessions, mine: myKeys, country: telCountry)
             .compactMap { tw in
                 snapshot.clients.first { $0.id == tw.clientId }.map {
-                    ClientTwinRow(clientId: tw.clientId, title: clientTitle($0), phone: tw.phone)
+                    ClientTwinRow(clientId: tw.clientId, title: clientTitle($0), phone: TelFormat.shown(tw.phone, country: telCountry))
                 }
             }
     }

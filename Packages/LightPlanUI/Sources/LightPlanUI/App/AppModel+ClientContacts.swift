@@ -253,7 +253,7 @@ extension AppModel {
     static func pickedPhone(_ f: FoundContact, country: TelCountry) -> String? {
         let real = f.phones.filter { TelFormat.isReal($0, country: country) }
         let p = real.first { TelFormat.isMobile($0, country: country) } ?? real.first
-        return p.map { TelFormat.format($0, country: country, pasted: true) }
+        return p.map { TelFormat.shown($0, country: country) }
     }
 
     /// Форма: контакт подставляет имя и номер в поле, остальное ждёт «Сохранить» (`takeFormPicked`).

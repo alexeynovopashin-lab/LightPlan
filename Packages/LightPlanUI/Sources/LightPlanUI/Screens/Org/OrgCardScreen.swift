@@ -70,7 +70,7 @@ struct OrgCardScreen: View {
     }
 
     private func phone(_ o: Org) -> Binding<String> {
-        Binding(get: { app.orgRecord(id)?.phone ?? "" }, set: { app.setOrgPhone(id, $0) })
+        Binding(get: { TelFormat.card(app.orgRecord(id)?.phone ?? "", country: app.telCountry) }, set: { app.setOrgPhone(id, $0) })
     }
 
     // MARK: люди (Директор, Контактное лицо, «+ Добавить»; слово Алексея 01.10 — отход от беты)
@@ -81,7 +81,7 @@ struct OrgCardScreen: View {
         VStack(alignment: .leading, spacing: 8) {
             FormGroup(node: "orgc.people") {
                 fixedPerson(t.t("org.director"), name: text(\.director), phone: Binding(
-                    get: { app.orgRecord(id)?.directorPhone ?? "" }, set: { app.setDirectorPhone(id, $0) }), pal)
+                    get: { TelFormat.card(app.orgRecord(id)?.directorPhone ?? "", country: app.telCountry) }, set: { app.setDirectorPhone(id, $0) }), pal)
                 fixedPerson(t.t("form.person"), name: text(\.person), phone: phone(o), pal)
                 ForEach(Array(o.staff.indices), id: \.self) { i in staffPerson(i, pal) }
             }
@@ -116,7 +116,7 @@ struct OrgCardScreen: View {
             }
             FormTextField(placeholder: t.t("org.personName"), text: staffText(i, \.name), kind: .name)
             FormTextField(placeholder: t.t("form.phone"),
-                          text: Binding(get: { app.orgRecord(id)?.staff[safe: i]?.phone ?? "" },
+                          text: Binding(get: { TelFormat.card(app.orgRecord(id)?.staff[safe: i]?.phone ?? "", country: app.telCountry) },
                                         set: { app.setOrgPersonPhone(id, at: i, $0) }), kind: .phone)
         }
     }
