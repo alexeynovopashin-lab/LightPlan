@@ -12,8 +12,8 @@ struct OtborExchangeTests {
     func body(_ title: String = "Свадьба") -> X.Body { var b = X.Body(); b.title = title; return b }
     func shoot(_ id: String, _ title: String = "Свадьба", day: CivilDate? = nil) -> X.Shoot { .init(id: id, day: day ?? today, body: body(title)) }
     func merged(_ old: X.PlanFile?, theirs: String?, me: String? = nil, was: Set<String> = [], _ shoots: [X.Shoot],
-                deleted: Set<String> = []) -> X.PlanFile? {
-        X.merged(previous: old, theirs: theirs, myId: me ?? self.me, myIds: was, shoots: shoots, deleted: deleted, today: today, now: "T")
+                deleted: Set<String> = [], now: String = "T") -> X.PlanFile? {
+        X.merged(previous: old, theirs: theirs, myId: me ?? self.me, myIds: was, shoots: shoots, deleted: deleted, today: today, now: now)
     }
     func context(name: String = "", zone: String? = nil) -> X.Context {
         .init(title: { _ in "Т" }, clientName: { _ in name }, zone: { _ in zone }, deadline: { _ in nil })
@@ -59,6 +59,31 @@ struct OtborExchangeTests {
         #expect(gone.body.cancelled && gone.body.title == nil && gone.body.people.isEmpty && gone.revision == 2)
         let back = merged(merged(a, theirs: me, [], deleted: ["a"]), theirs: me, [shoot("a")])!.plans[0]
         #expect(!back.body.cancelled && back.revision == 3)
+    }
+
+    /// Съёмки пробы 30.12 уходят из Отбора один раз; защита от переустановки остаётся (31.18).
+    @Test func trialShootsAreCancelledOnce() throws {
+        let night = "2026-12-30T12:00:00Z", first = "2026-12-30T18:48:20Z", later = "2027-01-02T09:00:00Z"
+        var old = merged(nil, theirs: me, [shoot("проба1"), shoot("проба2")], now: night)!
+        old.plans.append(.init(revision: 4, updatedAt: night, shootId: "чужая", ownerId: other, body: body()))
+        let real = ["a", "b", "c"].map { shoot($0) }
+
+        #expect(merged(old, theirs: me, [], now: later) == old, "данных нет: ничего не отменяем")
+        #expect(merged(old, theirs: other, real, now: later)!.plans == old.plans, "ID разошлись")
+
+        let new = merged(old, theirs: me, real, now: first)!
+        let by = Dictionary(uniqueKeysWithValues: new.plans.map { ($0.shootId, $0) })
+        for id in ["проба1", "проба2"] {
+            let p = try #require(by[id])
+            #expect(p.body == .gone && p.revision == 2 && p.updatedAt == first)
+        }
+        #expect(by["чужая"] == old.plans.last)
+        for s in real { #expect(by[s.id]?.body == s.body && by[s.id]?.revision == 1) }
+
+        #expect(merged(new, theirs: me, real, now: later) == new, "второй раз — без правок")
+        // Настоящие съёмки записаны после пробы: пропали из приложения — в Отборе остаются.
+        #expect(merged(new, theirs: me, [], now: later) == new)
+        #expect(merged(new, theirs: me, [real[0]], now: later) == new)
     }
 
     @Test func aYearBackAndAllAhead() {

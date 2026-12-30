@@ -14,6 +14,9 @@ public enum OtborExchange {
     public static let deliveryFile = "delivery.json"
     /// Срок назад — как в `otbor_calendar.md`; вперёд — все съёмки.
     public static let daysBack = 365
+    /// Проба 30.12 шла из тестовой копии (снята в 19:45 по Томску), основное приложение с обменом встало 31.12 в 01:48. Всё,
+    /// что записано раньше этой минуты (UTC, как `updatedAt`), — выдуманные съёмки. Позже граница никого не касается.
+    static let trialEnd = "2026-12-30T18:00:00Z"
     static let maxStages = 500
     static let maxMinute = 10_080
 
@@ -268,6 +271,7 @@ public enum OtborExchange {
     /// - `myIds` — нынешний и прежние ID: по ним узнаётся своя запись после смены номера. Чужие записи остаются как есть.
     /// - «Отменена» — только та, что лежит в корзине (`deleted`). Съёмки просто нет (приложение переставили, данные ещё не
     ///   восстановлены) — запись остаётся: пропажа не доказывает удаления. Старше срока — запись уходит молча, это не отмена.
+    /// - Исключение — съёмки пробы (`trialEnd`): их писала тестовая копия, в основном приложении их не было и не будет.
     /// - Содержимое то же — запись не меняется: `revision` растёт только с настоящей правкой.
     public static func merged(previous: PlanFile?, theirs: String?, myId: String, myIds: Set<String>, shoots: [Shoot],
                               deleted: Set<String>, today: CivilDate, now: String) -> PlanFile? {
@@ -293,7 +297,8 @@ public enum OtborExchange {
             if s.day >= oldest { plans.append(next(s.id, s.body)) }
         }
         for p in before.values where !known.contains(p.shootId) {
-            plans.append(mine.contains(p.ownerId) && deleted.contains(p.shootId) ? next(p.shootId, .gone) : p)
+            let trial = p.updatedAt < trialEnd && !shoots.isEmpty
+            plans.append(mine.contains(p.ownerId) && (trial || deleted.contains(p.shootId)) ? next(p.shootId, .gone) : p)
         }
         return PlanFile(ownerId: myId, plans: plans.sorted { $0.shootId < $1.shootId })
     }
