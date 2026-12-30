@@ -15,6 +15,7 @@
 set -u
 root="$(cd "$(dirname "$0")/.." && pwd)"
 MAIN_BID="Novopashin.LightPlan"
+EXCHANGE="group.Novopashin.exchange"
 APPEX="LightPlanWidgetExtension.appex"
 
 setting() {   # таргет, адрес, имя настройки
@@ -22,18 +23,23 @@ setting() {   # таргет, адрес, имя настройки
     LP_APP_ID="$2" 2>/dev/null) | sed -n "s/^ *$3 = //p" | head -1
 }
 
+# Все папки одной строкой через «+», по алфавиту: порядок в подписи не тот, что в файле прав (31.16, 30.12).
+joined() { sort | paste -sd + -; }
+
 # Папка из файла прав таргета: $(LP_APP_ID) подставляет подпись — здесь то же самое руками.
 group_of() {   # таргет, адрес
   local f; f="$(setting "$1" "$2" CODE_SIGN_ENTITLEMENTS)"
   [ -n "$f" ] && [ -f "$root/$f" ] || { echo "нет-файла-прав"; return; }
-  /usr/libexec/PlistBuddy -c 'Print :com.apple.security.application-groups:0' "$root/$f" 2>/dev/null | sed "s/\$(LP_APP_ID)/$2/"
+  /usr/libexec/PlistBuddy -c 'Print :com.apple.security.application-groups' "$root/$f" 2>/dev/null | sed -n "s/\$(LP_APP_ID)/$2/; s/^ *\(group\..*\)$/\1/p" | joined
 }
 
 verdict() {   # ждём адрес; приложение, виджет, папка приложения, папка виджета; где
-  local bad=0
+  local bad=0 own="group.$1"
+  # Обмен с Отбором (31.16): вторая папка — только у тестовых «LP …», у основного и у виджета её быть не должно.
+  [ "$1" != "$MAIN_BID" ] && [ "$4" = "$(printf '%s\n' "$own" "$EXCHANGE" | joined)" ] && own="$4"
   [ "$2" = "$1" ] || { echo "$6: error: приложение $2, ждали $1"; bad=1; }
   [ "$3" = "$1.Widget" ] || { echo "$6: error: виджет ${3:-нет}, ждали $1.Widget"; bad=1; }
-  [ "$4" = "group.$1" ] || { echo "$6: error: папка приложения ${4:-нет}, ждали group.$1"; bad=1; }
+  [ "$4" = "$own" ] || { echo "$6: error: папка приложения ${4:-нет}, ждали group.$1"; bad=1; }
   [ "$5" = "group.$1" ] || { echo "$6: error: папка виджета ${5:-нет}, ждали group.$1"; bad=1; }
   [ $bad = 0 ] && echo "адреса: приложение $2, виджет $3, папка $4 — ок"
   return $bad
@@ -52,8 +58,9 @@ signed_group() {   # путь к .app или .appex
   # Подпись симулятора пустая (`[Dict]` без ключей) — тогда раздел.
   printf '%s' "$x" | grep -q application-groups || x="$(otool -X -s __TEXT __entitlements "$1/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$1/Info.plist")" 2>/dev/null \
     | awk '{for(i=2;i<=NF;i++){w=$i; for(j=length(w)-1;j>0;j-=2) printf "%s", substr(w,j,2)}}' | xxd -r -p 2>/dev/null)"
-  # plutil не берёт ключ с точками внутри — первая строка массива после ключа.
-  printf '%s' "$x" | grep -A3 '<key>com.apple.security.application-groups</key>' | sed -n 's/.*<string>\(.*\)<\/string>.*/\1/p' | head -1
+  # plutil не берёт ключ с точками внутри; codesign пишет права одной строкой — режем по тегам.
+  printf '%s' "$x" | tr -d '\n' | sed 's/.*<key>com.apple.security.application-groups<\/key>//; s/<\/array>.*//' \
+    | grep -oE '<string>[^<]*' | sed 's/<string>//' | joined
 }
 
 # Имя собранного приложения и его виджета: Info.plist и все переводы. Ждём «Light Plan» у основного, «LP …» у прочих.
@@ -89,6 +96,16 @@ case "${1:-}" in
       && { echo "selftest: виджет с адресом приложения не пойман"; fail=1; }
     verdict "$MAIN_BID.slotA" "$MAIN_BID.slotA" "$MAIN_BID.slotA.Widget" "group.$MAIN_BID" "group.$MAIN_BID.slotA" self > /dev/null \
       && { echo "selftest: чужая папка не поймана"; fail=1; }
+    # Папка обмена: тестовому можно, основному, виджету и вместо своей — нельзя.
+    a="group.$MAIN_BID.slotA"; both="$(printf '%s\n' "$a" "$EXCHANGE" | joined)"; mboth="$(printf '%s\n' "group.$MAIN_BID" "$EXCHANGE" | joined)"
+    verdict "$MAIN_BID.slotA" "$MAIN_BID.slotA" "$MAIN_BID.slotA.Widget" "$both" "$a" self > /dev/null \
+      || { echo "selftest: папка обмена у тестового не принята"; fail=1; }
+    verdict "$MAIN_BID" "$MAIN_BID" "$MAIN_BID.Widget" "$mboth" "group.$MAIN_BID" self > /dev/null \
+      && { echo "selftest: папка обмена у основного не поймана"; fail=1; }
+    verdict "$MAIN_BID.slotA" "$MAIN_BID.slotA" "$MAIN_BID.slotA.Widget" "$both" "$both" self > /dev/null \
+      && { echo "selftest: папка обмена у виджета не поймана"; fail=1; }
+    verdict "$MAIN_BID.slotA" "$MAIN_BID.slotA" "$MAIN_BID.slotA.Widget" "$EXCHANGE" "$a" self > /dev/null \
+      && { echo "selftest: папка обмена вместо своей не поймана"; fail=1; }
     # Имя: перевода имени в каталоге нет; подделка «слот, а перевод зовёт его Light Plan» краснеет.
     grep -q '"CFBundleDisplayName"' "$root/App-iOS/InfoPlist.xcstrings" \
       && { echo "App-iOS/InfoPlist.xcstrings: error: в каталоге перевод CFBundleDisplayName — он перекроет «LP <ветка>»"; fail=1; }
