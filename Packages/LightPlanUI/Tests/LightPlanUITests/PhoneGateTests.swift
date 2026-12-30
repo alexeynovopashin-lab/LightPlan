@@ -187,6 +187,47 @@ struct PhoneGateTests {
         #expect(app.telCountry.iso == "GE")
     }
 
+    /// Поездка (30.12): пояс телефона стал турецким, а клиент «8 900…» — тот же человек с тем же номером для звонка.
+    @Test func abroadTheCountryComesFromTheOwnersNumber() {
+        let away = ["TR", "TH", "GE", "AE", "US", "ES"].compactMap(TelCountry.of)
+        #expect(away.count == 6)
+        var snap = Snapshot()
+        for c in away { #expect(AppModel.telCountry(of: snap, guess: c) == c, "номера нет — остаётся догадка") }
+        snap.extra["me"] = .object(["met": .bool(true), "phone": .string(Self.mobile)])
+        for c in away {
+            let home = AppModel.telCountry(of: snap, guess: c)
+            #expect(home.iso == "RU", "\(c.iso)")
+            #expect(TelFormat.e164("8 900 555-01-23", country: home) == "+79005550123")
+            #expect(TelFormat.full("9005550123", country: home) == "79005550123")
+        }
+        // Своя страна подходит — её и берём: код +1 и +7 у нескольких стран общий.
+        snap.extra["me"] = .object(["phone": .string("+1 212 555 0123")])
+        for iso in ["US", "CA"] {
+            let c = TelCountry.of(iso)!
+            if TelFormat.countriesFitting("+1 212 555 0123").contains(c) { #expect(AppModel.telCountry(of: snap, guess: c) == c) }
+        }
+    }
+
+    @Test func theCountryIsWrittenDownWithTheNumber() {
+        func bare(_ snap: Snapshot) -> AppModel {
+            AppModel(snapshot: snap, store: nil, language: "ru", zone: TimeZone(identifier: "Asia/Barnaul")!,
+                     locator: NoLocator(), geocoder: SilentGeocoder(), cityLookup: NoCities(), weatherSource: NoWeather(),
+                     now: { ISO8601DateFormatter().date(from: "2026-11-05T12:00:00+07:00")! })
+        }
+        var snap = Snapshot()
+        #expect(bare(snap).snapshot.extra["telCountry"] == nil, "номера нет — записывать нечего")
+        // Прежние данные: номер есть, страны нет.
+        snap.extra["me"] = .object(["phone": .string(Self.mobile)])
+        #expect(bare(snap).snapshot.extra["telCountry"] == .string("RU"))
+        snap.extra["telCountry"] = .string("GE")
+        #expect(bare(snap).snapshot.extra["telCountry"] == .string("GE"), "записанную не трогаем")
+        // Номер ввели сейчас.
+        let app = bare(Snapshot())
+        app.setMyPhone(Self.mobile)
+        app.commitMyPhone()
+        #expect(app.snapshot.extra["telCountry"] == .string("RU"))
+    }
+
     /// Смахивание листа без «Готово» (то же `phoneSheetGone`), даже с целым номером в поле, — отказ.
     @Test func swipingAwayWithAFullNumberIsARefusalToo() {
         let app = model()

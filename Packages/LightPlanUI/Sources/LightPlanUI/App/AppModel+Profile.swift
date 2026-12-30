@@ -1,3 +1,4 @@
+import LightPlanData
 import Foundation
 import LightPlanCore
 import LightPlanDomain
@@ -57,6 +58,13 @@ extension AppModel {
         }
     }
 
+    /// Есть свой номер — страна номеров записана, а не угадывается каждый раз заново (в вебе она хранится всегда).
+    static func pinTelCountry(in snapshot: inout Snapshot, language: String) {
+        guard snapshot.extra["telCountry"] == nil, case .object(let me)? = snapshot.extra["me"], case .string(let mine)? = me["phone"] else { return }
+        let c = telCountry(of: snapshot, language: language)
+        if !TelFormat.appId(mine, country: c).isEmpty { snapshot.extra["telCountry"] = .string(c.iso) }
+    }
+
     public func setTelCountry(_ c: TelCountry) {
         snapshot.extra["telCountry"] = .string(c.iso)
         persist()
@@ -75,6 +83,10 @@ extension AppModel {
     public func commitMyPhone() {
         let before = telSnap ?? myPhone, after = myPhone
         telSnap = after
+        if snapshot.extra["telCountry"] == nil {
+            Self.pinTelCountry(in: &snapshot, language: language)
+            if snapshot.extra["telCountry"] != nil { persist() }
+        }
         let iso = ISO8601DateFormatter().string(from: now())
         let r = MyIdChain.retire(storedIds, from: before, to: after, country: telCountry, at: iso)
         guard r.real else { return }

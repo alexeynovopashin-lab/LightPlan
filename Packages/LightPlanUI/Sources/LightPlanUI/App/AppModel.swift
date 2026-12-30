@@ -601,6 +601,7 @@ public final class AppModel {
         var snapshot = snapshot
         settings.mode.write(to: &snapshot)
         settings.astro.write(to: &snapshot)
+        Self.pinTelCountry(in: &snapshot, language: language)
         self.snapshot = snapshot
         self.store = store
         self.now = now
