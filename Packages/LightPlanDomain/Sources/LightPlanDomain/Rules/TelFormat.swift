@@ -149,20 +149,43 @@ public enum TelFormat {
         return out
     }
 
-    /// Ввод с клавиатуры (`input` веба): «вставка» — цифр прибавилось больше
-    /// одной или прибавилась хоть одна без «+» (автозаполнение iOS отдаёт номер
-    /// по цифре и снимает код страны).
-    public static func typed(_ value: String, previousDigits: Int, country: TelCountry) -> String {
-        let n = digits(value).count
-        let hasPlus = value.drop(while: { $0 == " " }).hasPrefix("+")
-        let pasted = n - previousDigits > 1 || (n > previousDigits && !hasPlus)
-        return format(value, country: country, pasted: pasted)
+    /// Номер в поле карточки и формы: код страны с плюсом, как бы его ни ввели — «8 900…», «7 900…», «900…»
+    /// (Алексей 30.12, отход от веба: там ведущий знак оставался, как набран). Зависит только от самого текста:
+    /// автозаполнение iOS отдаёт номер по цифре, и счёт прибавившихся цифр сдвигал «7 900…» в «8 790…».
+    /// Пока цифр столько, что голова может оказаться и кодом, и началом номера («8 495 123-45-6»), ждём следующую.
+    public static func card(_ value: String, country sp: TelCountry) -> String {
+        var d = digits(value)
+        if d.isEmpty || value.drop(while: { $0.isWhitespace }).hasPrefix("+") {
+            // «+7» уже стоит, а следом пришёл номер с восьмёркой.
+            let rest = d.hasPrefix(sp.cc) ? String(d.dropFirst(sp.cc.count)) : ""
+            if !sp.trunk.isEmpty, rest.hasPrefix(sp.trunk), !sp.nsnFits(rest), sp.nsnOk(String(rest.dropFirst(sp.trunk.count))) {
+                d = sp.cc + rest.dropFirst(sp.trunk.count)
+                return format("+" + d, country: sp)
+            }
+            return grouped(value, home: sp)
+        }
+        if d.count > 2, d.hasPrefix("00") { return grouped("+" + d.dropFirst(2), home: sp) }
+        let trunk = !sp.trunk.isEmpty && d.hasPrefix(sp.trunk)
+        // «8 9…» — уже мобильный: ждать остальных цифр незачем. Где длина гуляет (DE, IT), ждём: городской там
+        // остаётся без кода (решение про ID, 27.08).
+        if trunk, !sp.nsn.isEmpty, let head = sp.example.first, d.dropFirst(sp.trunk.count).first == head, sp.nsnFits(String(d.dropFirst(sp.trunk.count))) {
+            return format("+" + sp.cc + d.dropFirst(sp.trunk.count), country: sp)
+        }
+        if sp.nsnOk(d), trunk || d.hasPrefix(sp.cc) { return format(value, country: sp) }
+        return shown(value, country: sp)
     }
 
-    /// Уход из поля: номер без «+» гонят ещё раз как вставленный.
-    public static func settled(_ value: String, country: TelCountry) -> String {
-        if value.drop(while: { $0 == " " }).hasPrefix("+") { return value }
-        return format(value, country: country, pasted: true)
+    /// Записанный номер для показа: полный — с кодом страны и плюсом, обрывок — как записан. Данные не меняются.
+    public static func shown(_ value: String, country sp: TelCountry) -> String {
+        guard !value.drop(while: { $0.isWhitespace }).hasPrefix("+") else { return grouped(value, home: sp) }
+        return isComplete(value, country: sp) ? format("+" + full(value, country: sp), country: sp) : format(value, country: sp)
+    }
+
+    /// Номер с «+» разбивается по образцу той страны, чей это код.
+    private static func grouped(_ value: String, home: TelCountry) -> String {
+        let d = digits(value)
+        if d.isEmpty || d.hasPrefix(home.cc) { return format(value, country: home) }
+        return format(value, country: TelCountry.all.first { d.hasPrefix($0.cc) } ?? home)
     }
 
     /// Международные цифры номера (`telFull`): «8 916 123-45-67», «+7 916 …»

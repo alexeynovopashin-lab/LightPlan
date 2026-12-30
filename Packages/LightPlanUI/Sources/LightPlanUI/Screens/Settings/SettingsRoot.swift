@@ -117,7 +117,7 @@ struct AccountPoster: View {
     }
 
     private func line(_ t: Lexicon) -> String {
-        let phone = app.myPhone, city = app.settings.home.isEmpty ? t.t("set.myCityNone") : app.settings.home.name
+        let phone = app.ownPhone, city = app.settings.home.isEmpty ? t.t("set.myCityNone") : app.settings.home.name
         return phone.isEmpty ? city : phone + " · " + city
     }
 }

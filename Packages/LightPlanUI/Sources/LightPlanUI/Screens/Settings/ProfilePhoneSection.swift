@@ -11,7 +11,7 @@ struct ProfilePhoneSection: View {
     @Bindable var app: AppModel
     @Environment(\.colorScheme) private var scheme
     @Environment(\.scenePhase) private var phase
-    @FocusState private var focused: Bool
+    @State private var focused = false
     @State private var copied = false
 
     var body: some View {
@@ -22,11 +22,11 @@ struct ProfilePhoneSection: View {
         .padding(.vertical, 8).padding(.horizontal, 10)
         .background(Palette(scheme).sheet, in: Capsule())
         .padding(.horizontal, 24).padding(.vertical, 8)
-        .onChange(of: focused) { _, on in if !on { app.commitMyPhone() } }
-        .onChange(of: phase) { _, _ in app.commitMyPhone() }
+        .onChange(of: focused) { _, on in if !on { app.commitMyPhone(leaving: false) } }
+        .onChange(of: phase) { _, _ in app.commitMyPhone(leaving: false) }
         .onDisappear { app.commitMyPhone() }
 
-        MyPhoneCountryAsk(app: app, hint: false)
+        MyPhoneCountryAsk(app: app, sheet: false)
             .padding(.horizontal, 24)
 
         SecLabel(text: t.t("set.appId"))
@@ -47,8 +47,7 @@ struct ProfilePhoneSection: View {
     }
 
     private func idTitle(_ t: Lexicon) -> String {
-        if !app.myAppId.isEmpty { return app.myAppId }
-        return app.myPhone.isEmpty ? t.t("set.appIdNone") : t.t("set.appIdNotMobile")
+        app.myAppId.isEmpty ? t.t("set.appIdNone") : app.myAppId
     }
 
     private func copy() {
@@ -66,91 +65,66 @@ struct ProfilePhoneSection: View {
     }
 }
 
-/// Поле номера: блок кода страны слева, национальная часть справа. Одно на «Профиль» и лист «Ваш номер» (30ж.1).
+/// Поле своего номера: слева флажок и код, справа номер. Одно на «Профиль» и лист «Ваш номер».
 struct MyPhoneField: View {
     @Bindable var app: AppModel
-    var focused: FocusState<Bool>.Binding
-    @Environment(\.colorScheme) private var scheme
-    @State private var countrySheet = false
-    /// Текст поля держим у себя (30и.12): подсказка iOS вставляет номер «в обход» привязки, и «8» уходила из поля, только когда
-    /// оно теряло фокус. Своё состояние + повторная запись на следующем такте убирают её сразу.
-    @State private var text = ""
+    var focused: Binding<Bool>
+    @State private var box: TelBox
+
+    init(app: AppModel, focused: Binding<Bool>) {
+        self.app = app
+        self.focused = focused
+        _box = State(initialValue: TelBox(stored: app.myPhone, home: app.telCountry))
+    }
 
     var body: some View {
-        let pal = Palette(scheme)
-        let country = app.telCountry
-        HStack(spacing: 10) {
-            Button { countrySheet = true } label: {
-                HStack(spacing: 4) {
-                    Text("+" + country.cc).font(.system(size: 16).monospacedDigit())
-                    Icon("chevron", size: 14, line: 2.2).rotationEffect(.degrees(90))
-                }
-                .foregroundStyle(pal.ink)
-                .padding(.vertical, 8).padding(.horizontal, 12)
-                .background(pal.field, in: Capsule())
-            }
-            .buttonStyle(.plain)
-            TextField("", text: $text, prompt: Text(TelFormat.nationalFormatted(country.example, country: country)).foregroundStyle(pal.ink8))
-                .font(.system(size: 16).monospacedDigit()).foregroundStyle(pal.ink)
-                .focused(focused)
-                .phoneKeyboard()
-                .onAppear { text = TelFormat.national(of: app.myPhone, country: app.telCountry) }
-                .onChange(of: text) { _, v in
-                    app.typeMyNational(v)
-                    let shown = TelFormat.national(of: app.myPhone, country: app.telCountry)
-                    if shown != v { DispatchQueue.main.async { text = shown } }
-                }
-                .onChange(of: app.myPhone) { _, _ in
-                    let shown = TelFormat.national(of: app.myPhone, country: app.telCountry)
-                    if shown != text { text = shown }
-                }
-        }
-        .sheet(isPresented: $countrySheet) { CountrySheet(app: app) }
+        let c = box.entry.country
+        TelLine(placeholder: TelFormat.nationalFormatted(c.example, country: c), box: box, book: app.telBook, focus: focused)
+            .onChange(of: app.myPhone, initial: true) { _, _ in follow() }
+            .onChange(of: app.telCountry) { _, _ in follow() }
+            #if os(iOS)
+            // Подсказка под полем не должна остаться за клавиатурой.
+            .onChange(of: MyPhoneCountryAsk.speaks(app)) { _, on in if on { box.numberField?.revealInScroll(below: 110, after: 0.1) } }
+            #endif
+    }
+
+    private func follow() {
+        box.write = { [app] e in app.takeMyNumber(e); return app.myPhone }
+        box.sync(app.myPhone, home: app.telCountry)
     }
 }
 
-/// Страна по номеру: где кодов несколько, молчать нельзя — спрашиваем. `hint` — лист «Ваш номер»: номер набран
-/// целиком, но он не мобильный: без слова «Готово» было бы серым без объяснения.
+/// Номер не подходит выбранной стране: молчать нельзя — спрашиваем. Набран целиком, но не мобильный — говорим:
+/// своим номером он не станет. `sheet` — лист «Ваш номер», иначе «Профиль».
 struct MyPhoneCountryAsk: View {
     @Bindable var app: AppModel
-    let hint: Bool
+    let sheet: Bool
     @Environment(\.colorScheme) private var scheme
 
+    private static func entry(_ app: AppModel) -> TelEntry { TelEntry(stored: app.myPhone, home: app.telCountry) }
+    private static func whole(_ app: AppModel) -> Bool { TelFormat.isComplete(app.myPhone, country: app.telCountry) }
+
+    /// Под полем есть что сказать.
+    static func speaks(_ app: AppModel) -> Bool {
+        guard !app.myPhone.isEmpty, !app.hasPlannerPhone else { return false }
+        let e = entry(app)
+        return e.unfit || whole(app) || !e.fitting.isEmpty
+    }
+
     var body: some View {
-        let pal = Palette(scheme)
         let t = app.lexicon
-        let country = app.telCountry
-        let fit = TelFormat.countriesFitting(app.myPhone).filter { $0 != country }
-        if !app.myPhone.isEmpty, app.myAppId.isEmpty, !fit.isEmpty {
-            VStack(alignment: .leading, spacing: 8) {
-                Text(t.t("tel.ccAsk")).font(.system(size: 13)).foregroundStyle(pal.ink4)
-                HStack(spacing: 8) {
-                    ForEach(fit, id: \.iso) { c in
-                        Button(regionName(c.iso) + " +" + c.cc) { pick(c) }
-                            .font(.system(size: 13)).foregroundStyle(pal.ink3)
-                            .padding(.vertical, 10).padding(.horizontal, 15)
-                            .background(pal.press, in: Capsule())
-                            .buttonStyle(.plain)
-                    }
-                }
+        let e = Self.entry(app), whole = Self.whole(app)
+        if e.unfit || (Self.speaks(app) && !e.fitting.isEmpty) {
+            // Городской своей страны — не «чужой номер»: сначала говорим, что нужен мобильный.
+            TelAsk(entry: e, book: app.telBook, says: whole ? "set.appIdNotMobile" : "tel.ccAsk") { c in
+                app.pickTelCountry(c)
+                // Лист фиксирует номер сам, на «Готово»: крестик не должен оставить смену в цепочке прежних ID.
+                if !sheet { app.commitMyPhone(leaving: false) }
             }
-            .padding(.top, 4)
-        } else if hint, !app.hasPlannerPhone, TelFormat.isComplete(app.myPhone, country: country) {
-            Text(t.t("set.appIdNotMobile")).font(.system(size: 13)).foregroundStyle(pal.ink4)
+        } else if Self.speaks(app) {
+            Text(t.t("set.appIdNotMobile")).font(.system(size: 13)).foregroundStyle(Palette(scheme).ink4)
                 .shotNode("phone.notMobile", text: t.t("set.appIdNotMobile"))
         }
-    }
-
-    private func pick(_ c: TelCountry) {
-        app.setTelCountry(c)
-        let d = TelFormat.digits(app.myPhone)
-        app.setMyPhone(TelFormat.format("+" + d, country: c))
-        // Лист фиксирует номер сам, на «Готово»: крестик не должен оставить смену в цепочке прежних ID.
-        if !hint { app.commitMyPhone() }
-    }
-
-    private func regionName(_ iso: String) -> String {
-        Locale(identifier: app.language).localizedString(forRegionCode: iso) ?? iso
     }
 }
 
@@ -158,15 +132,17 @@ struct MyPhoneCountryAsk: View {
 /// Поиск по названию (без регистра и точек над «ё»), по английскому названию, по +коду и ISO;
 /// выбор оставляет набранные цифры и переразбивает их.
 struct CountrySheet: View {
-    @Bindable var app: AppModel
+    let book: TelBook
+    let current: TelCountry
+    let choose: (TelCountry) -> Void
     @State private var query = ""
     @Environment(\.colorScheme) private var scheme
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         let pal = Palette(scheme)
-        let t = app.lexicon
-        let rows = Self.rows(query: query, language: app.language, current: app.telCountry)
+        let t = book.lexicon
+        let rows = Self.rows(query: query, language: t.code, current: current)
         ScrollView {
             LazyVStack(spacing: 0) {
                 Text(t.t("tel.ccT")).font(webFont(19, 650)).foregroundStyle(pal.ink).frame(maxWidth: .infinity, alignment: .leading)
@@ -176,12 +152,13 @@ struct CountrySheet: View {
                     .autocorrectionDisabled()   // подсказка автокоррекции ложилась на первую строку списка (кадр 30ж.2)
                     .padding(.vertical, 12).padding(.horizontal, 18).background(pal.field, in: Capsule())
                 ForEach(rows, id: \.0.iso) { c, name in
-                    Button { choose(c) } label: {
+                    Button { choose(c); dismiss() } label: {
                         HStack {
+                            Text(c.flag)
                             Text(name).font(.system(size: 16)).foregroundStyle(pal.ink)
                             Spacer()
                             Text("+" + c.cc).font(.system(size: 15).monospacedDigit()).foregroundStyle(pal.ink4)
-                            if c == app.telCountry { Icon("check", size: 18, line: 2).foregroundStyle(pal.brassInk) }
+                            if c == current { Icon("check", size: 18, line: 2).foregroundStyle(pal.brassInk) }
                         }
                         .padding(.vertical, 12).contentShape(Rectangle())
                     }
@@ -208,20 +185,5 @@ struct CountrySheet: View {
         let sorted = hit.sorted { $0.1.compare($1.1, locale: loc) == .orderedAscending }
         guard q.isEmpty, let i = sorted.firstIndex(where: { $0.0 == current }) else { return sorted }
         return [sorted[i]] + sorted.prefix(i) + sorted.dropFirst(i + 1)
-    }
-
-    private func choose(_ c: TelCountry) {
-        app.pickTelCountry(c)
-        dismiss()
-    }
-}
-
-private extension View {
-    @ViewBuilder func phoneKeyboard() -> some View {
-        #if os(iOS)
-        self.keyboardType(.phonePad).textContentType(.telephoneNumber)
-        #else
-        self
-        #endif
     }
 }

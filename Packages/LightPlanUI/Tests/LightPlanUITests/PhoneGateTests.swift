@@ -187,6 +187,47 @@ struct PhoneGateTests {
         #expect(app.telCountry.iso == "GE")
     }
 
+    /// Поездка (30.12): пояс телефона стал турецким, а клиент «8 900…» — тот же человек с тем же номером для звонка.
+    @Test func abroadTheCountryComesFromTheOwnersNumber() {
+        let away = ["TR", "TH", "GE", "AE", "US", "ES"].compactMap(TelCountry.of)
+        #expect(away.count == 6)
+        var snap = Snapshot()
+        for c in away { #expect(AppModel.telCountry(of: snap, guess: c) == c, "номера нет — остаётся догадка") }
+        snap.extra["me"] = .object(["met": .bool(true), "phone": .string(Self.mobile)])
+        for c in away {
+            let home = AppModel.telCountry(of: snap, guess: c)
+            #expect(home.iso == "RU", "\(c.iso)")
+            #expect(TelFormat.e164("8 900 555-01-23", country: home) == "+79005550123")
+            #expect(TelFormat.full("9005550123", country: home) == "79005550123")
+        }
+        // Своя страна подходит — её и берём: код +1 и +7 у нескольких стран общий.
+        snap.extra["me"] = .object(["phone": .string("+1 212 555 0123")])
+        for iso in ["US", "CA"] {
+            let c = TelCountry.of(iso)!
+            if TelFormat.countriesFitting("+1 212 555 0123").contains(c) { #expect(AppModel.telCountry(of: snap, guess: c) == c) }
+        }
+    }
+
+    @Test func theCountryIsWrittenDownWithTheNumber() {
+        func bare(_ snap: Snapshot) -> AppModel {
+            AppModel(snapshot: snap, store: nil, language: "ru", zone: TimeZone(identifier: "Asia/Barnaul")!,
+                     locator: NoLocator(), geocoder: SilentGeocoder(), cityLookup: NoCities(), weatherSource: NoWeather(),
+                     now: { ISO8601DateFormatter().date(from: "2026-11-05T12:00:00+07:00")! })
+        }
+        var snap = Snapshot()
+        #expect(bare(snap).snapshot.extra["telCountry"] == nil, "номера нет — записывать нечего")
+        // Прежние данные: номер есть, страны нет.
+        snap.extra["me"] = .object(["phone": .string(Self.mobile)])
+        #expect(bare(snap).snapshot.extra["telCountry"] == .string("RU"))
+        snap.extra["telCountry"] = .string("GE")
+        #expect(bare(snap).snapshot.extra["telCountry"] == .string("GE"), "записанную не трогаем")
+        // Номер ввели сейчас.
+        let app = bare(Snapshot())
+        app.setMyPhone(Self.mobile)
+        app.commitMyPhone()
+        #expect(app.snapshot.extra["telCountry"] == .string("RU"))
+    }
+
     /// Смахивание листа без «Готово» (то же `phoneSheetGone`), даже с целым номером в поле, — отказ.
     @Test func swipingAwayWithAFullNumberIsARefusalToo() {
         let app = model()
@@ -480,7 +521,52 @@ struct PhoneGateTests {
         let ru = model()
         ru.typeMyNational("916 123-45-67")
         ru.pickTelCountry(TelCountry.of("BY")!)
-        #expect(ru.myPhone == "+375 91 612-34-567")
+        // Десять цифр белорусскому номеру много: код не приписываем, номер цел, ID нет (30.12).
+        #expect(ru.telCountry.iso == "BY" && TelFormat.digits(ru.myPhone) == "9161234567" && !ru.hasPlannerPhone)
+        ru.pickTelCountry(TelCountry.of("RU")!)
+        #expect(ru.myPhone == "+7 916 123-45-67")
+        let es = model()
+        es.typeMyNational("34612345678")
+        #expect(es.myAppId.isEmpty && !es.myPhone.hasPrefix("+"))
+        es.pickTelCountry(TelCountry.of("ES")!)
+        #expect(es.myPhone == "+34 612 345 678" && es.hasPlannerPhone)
+    }
+
+    /// Своим номером может быть только мобильный, во всех приложениях (Алексей 31.12).
+    @Test func onlyAMobileBecomesTheOwnersNumber() {
+        let empty = model()
+        empty.typeMyNational("495 000-00-00")
+        #expect(empty.myPhone == Self.landline, "набранное видно в поле")
+        #expect(empty.ownPhone.isEmpty && empty.myAppId.isEmpty)
+        empty.commitMyPhone()
+        #expect(empty.myPhone.isEmpty, "ушли из «Профиля»: городской не записан")
+
+        let app = model()
+        app.setMyPhone(Self.mobile)
+        app.commitMyPhone()
+        for bad in [Self.landline, "+7 900 0", "+34 912 34 56 78", "+3"] {
+            app.typeMyNational(bad)
+            app.commitMyPhone(leaving: false)
+            #expect(!app.hasPlannerPhone && !app.myPhone.isEmpty, "\(bad): стоит в поле")
+            #expect(app.ownPhone == Self.mobile && app.myAppId == "id79000000000", "\(bad): прежний номер цел")
+            app.commitMyPhone()
+            #expect(app.myPhone == Self.mobile && app.telCountry.iso == "RU", "\(bad): вернулся прежний и его страна")
+        }
+        #expect(app.myPreviousIds.isEmpty, "смены номера не было")
+
+        // Недонабранное не закрывает планировщик человеку, у которого номер есть.
+        app.typeMyNational("495 000-00-00")
+        app.openTab(.planner)
+        #expect(app.tab == .planner && !app.phoneAskOpen)
+
+        // Стереть номер по-прежнему можно, сменить на другой мобильный — тоже, прежний ID остаётся.
+        app.typeMyNational("")
+        app.typeMyNational("900 000-00-01")
+        app.commitMyPhone()
+        #expect(app.myAppId == "id79000000001" && app.myPreviousIds.map(\.was) == ["id79000000000"])
+        app.typeMyNational("")
+        app.commitMyPhone()
+        #expect(app.ownPhone.isEmpty)
     }
 
     /// Российский номер без «+» (старый файл веба) не уводит в чужую страну и по-прежнему даёт ID.

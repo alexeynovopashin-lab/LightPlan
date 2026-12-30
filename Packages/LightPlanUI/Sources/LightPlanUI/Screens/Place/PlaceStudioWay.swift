@@ -303,7 +303,7 @@ struct PlaceStudioWay: View {
             VStack(spacing: 0) {
                 field(t.t("loc.studioNamePh"), \.name, .name, pal)
                 field(t.t("loc.addrPh"), \.address, .address, pal).overlay(alignment: .top) { slit(pal) }
-                field(t.t("loc.studioTel"), \.phone, .phone, pal).overlay(alignment: .top) { slit(pal) }
+                telField(t.t("loc.studioTel"), pal).overlay(alignment: .top) { slit(pal) }
                 HStack {
                     Text(t.t("loc.halls")).font(.system(size: 15)).foregroundStyle(pal.ink)
                     Spacer(minLength: 0)
@@ -340,12 +340,15 @@ struct PlaceStudioWay: View {
             .textFieldStyle(.plain)
             .focused($focus, equals: f)
             .onSubmit { if f == .address { Task { await geocodeAddress() } } }
-            #if os(iOS)
-            .keyboardType(f == .phone ? .phonePad : .default)
-            .textContentType(f == .phone ? .telephoneNumber : nil)
-            #endif
             .padding(15)
             .frame(height: 48)
+    }
+
+    /// Телефон студии — как остальные номера: с кодом страны.
+    private func telField(_ ph: String, _ pal: Palette) -> some View {
+        FormTextField(placeholder: ph, text: Binding(
+            get: { TelFormat.card(draft?.phone ?? "", country: app.telCountry) },
+            set: { draft?.phone = TelFormat.card($0, country: app.telCountry) }), kind: .phone(app.telBook))
     }
 
     @ViewBuilder

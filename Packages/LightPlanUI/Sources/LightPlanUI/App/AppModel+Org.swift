@@ -186,18 +186,16 @@ extension AppModel {
         }
     }
 
-    /// Телефон: причёсывается на лету, как в форме («9234443322» → «8 923 444-33-22»).
+    /// Телефон: причёсывается на лету, как в форме («9234443322» → «+7 923 444-33-22»).
     func setOrgPhone(_ id: String, _ raw: String) {
-        let old = (orgRecord(id)?.phone ?? "").filter(\.isNumber).count
         // Страна читает снимок — до правки, не внутри неё (два доступа к `snapshot` разом).
-        let typed = TelFormat.typed(raw, previousDigits: old, country: telCountry)
+        let typed = TelFormat.card(raw, country: telCountry)
         editOrg(id) { $0.phone = typed }
     }
 
     /// Телефон директора: причёсывается, как остальные.
     func setDirectorPhone(_ id: String, _ raw: String) {
-        let old = (orgRecord(id)?.directorPhone ?? "").filter(\.isNumber).count
-        let typed = TelFormat.typed(raw, previousDigits: old, country: telCountry)
+        let typed = TelFormat.card(raw, country: telCountry)
         editOrg(id) { $0.directorPhone = typed }
     }
 
@@ -211,8 +209,7 @@ extension AppModel {
     }
 
     func setOrgPersonPhone(_ id: String, at i: Int, _ raw: String) {
-        let old = (orgRecord(id)?.staff[safe: i]?.phone ?? "").filter(\.isNumber).count
-        let typed = TelFormat.typed(raw, previousDigits: old, country: telCountry)
+        let typed = TelFormat.card(raw, country: telCountry)
         editOrgPerson(id, at: i) { $0.phone = typed }
     }
 

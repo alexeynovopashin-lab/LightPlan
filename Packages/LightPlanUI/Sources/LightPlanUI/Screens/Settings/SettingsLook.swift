@@ -309,7 +309,7 @@ struct ChapterPage<Content: View>: View {
             }
             .padding(.bottom, 34)
         }
-        .background(pal.surface)
+        .background(pal.surface.ignoresSafeArea())
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif

@@ -180,7 +180,7 @@ struct FormFlowTests {
     @Test func cityNumberGivesNoId() {
         let app = model(disk: Disk())
         app.setMyPhone("8 495 123-45-67"); app.commitMyPhone()
-        #expect(app.myAppId.isEmpty)
+        #expect(app.myAppId.isEmpty && app.ownPhone.isEmpty, "31.12: своим номером городской не бывает")
     }
 
     /// 24, шаг 2: место из «Моих мест» и студия в точках дня, пожелание — в запись.

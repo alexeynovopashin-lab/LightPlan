@@ -569,7 +569,15 @@ extension AppModel {
     static func telCountry(of snapshot: Snapshot, language: String) -> TelCountry {
         if case .string(let iso)? = snapshot.extra["telCountry"], let c = TelCountry.of(iso) { return c }
         let region = Locale(identifier: language).region?.identifier
-        return TelCountry.guess(zoneId: TimeZone.current.identifier, region: region)
+        return telCountry(of: snapshot, guess: TelCountry.guess(zoneId: TimeZone.current.identifier, region: region))
+    }
+
+    /// Страна не записана: её называет свой номер, а пояс телефона — только пока номера нет. Иначе в поездке клиент
+    /// «8 900…» получал чужой ключ, а звонок уходил на «+8900…» (30.12).
+    static func telCountry(of snapshot: Snapshot, guess: TelCountry) -> TelCountry {
+        guard case .object(let me)? = snapshot.extra["me"], case .string(let mine)? = me["phone"], mine.hasPrefix("+") else { return guess }
+        let fit = TelFormat.countriesFitting(mine)
+        return fit.contains(guess) ? guess : fit.first ?? guess
     }
 
     public func setFormOrg(_ org: Org?) {

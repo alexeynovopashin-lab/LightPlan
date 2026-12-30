@@ -13,6 +13,8 @@ extension AppModel {
     /// Дверь: `true` — проходи. `false` — открыт лист, `next` выполнится после «Готово».
     @discardableResult
     func passPhoneGate(then next: @escaping () -> Void) -> Bool {
+        // Недонабранное в «Профиле» дверь не закрывает: судим по записанному номеру.
+        if plannerNeedsPhone, !phoneAskOpen, telDraft != nil { commitMyPhone() }
         guard plannerNeedsPhone, !hasPlannerPhone else { return true }
         phoneAskNext = next
         if !phoneAskOpen {

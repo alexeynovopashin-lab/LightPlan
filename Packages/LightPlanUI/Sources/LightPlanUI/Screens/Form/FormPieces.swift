@@ -46,17 +46,21 @@ struct FormGroup<Content: View>: View {
 
 /// Строка-поле: 16, поля 15, минимум 52, без подложки; подсказка `--ink-8`.
 struct FormTextField: View {
-    enum Kind { case text, name, phone }
+    enum Kind { case text, name, phone(TelBook) }
     let placeholder: String
     @Binding var text: String
     var kind: Kind = .text
     @Environment(\.colorScheme) private var scheme
     var body: some View {
         let pal = Palette(scheme)
-        field(pal)
-            .font(.system(size: 16)).foregroundStyle(pal.ink)
-            .padding(15)
-            .frame(height: 48, alignment: .leading)
+        if case .phone(let book) = kind {
+            TelInput(placeholder: placeholder, text: $text, book: book)
+        } else {
+            field(pal)
+                .font(.system(size: 16)).foregroundStyle(pal.ink)
+                .padding(15)
+                .frame(height: 48, alignment: .leading)
+        }
     }
 
     @ViewBuilder
@@ -64,9 +68,8 @@ struct FormTextField: View {
         let f = TextField("", text: $text, prompt: Text(placeholder).foregroundStyle(pal.ink8))
         #if os(iOS)
         switch kind {
-        case .text: f
         case .name: f.textContentType(.name)
-        case .phone: f.keyboardType(.phonePad).textContentType(.telephoneNumber).autocorrectionDisabled()
+        default: f
         }
         #else
         f

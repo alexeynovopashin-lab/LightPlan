@@ -80,14 +80,63 @@ import LightPlanDomain
 
     @Test func countriesCount() { #expect(TelCountry.web.count == 27 && TelCountry.all.count == 244) }
 
-    @Test func iosAutofillDigitByDigit() {
-        // Номер приходит по цифре без +7: на десятой цифре возвращается ведущая часть.
+    /// Набор по одной цифре — так же отдаёт номер автозаполнение iOS.
+    private func byDigit(_ s: String, _ sp: TelCountry) -> String {
+        s.reduce("") { TelFormat.card($0 + String($1), country: sp) }
+    }
+
+    @Test func cardNumberAlwaysGetsTheCountryCode() {
         let ru = TelCountry.of("RU")!
-        var text = "", prev = 0
-        for ch in "9618878078" {
-            text = TelFormat.typed(text + String(ch), previousDigits: prev, country: ru)
-            prev = text.filter(\.isNumber).count
+        for v in ["89005550123", "79005550123", "+79005550123", "9005550123", "8 (900) 555-01-23", "+7 8 900 555 01 23", "0079005550123"] {
+            #expect(TelFormat.card(v, country: ru) == "+7 900 555-01-23", "разом \(v)")
+            #expect(byDigit(v, ru) == "+7 900 555-01-23", "по цифре \(v)")
+            #expect(TelFormat.full(byDigit(v, ru), country: ru) == "79005550123")
         }
-        #expect(text == "8 961 887-80-78")
+        // Городские: голова решается на последней цифре, цифры не съезжают.
+        for v in ["84950000000", "74950000000", "4950000000"] { #expect(byDigit(v, ru) == "+7 495 000-00-00", "\(v)") }
+        #expect(byDigit("88120000000", ru) == "+7 812 000-00-00")
+        #expect(byDigit("88000000000", ru) == "+7 800 000-00-00")
+        // «812…» без кода неотличим от недописанного «8 12…»: в поле ждёт, но ключ и показ верные.
+        #expect(TelFormat.digits(byDigit("8120000000", ru)) == "8120000000")
+        #expect(TelFormat.shown(byDigit("8120000000", ru), country: ru) == "+7 812 000-00-00")
+    }
+
+    /// Каждая страна: свой мобильный с местным префиксом, с кодом и без ничего, по цифре и разом — один номер.
+    @Test func cardNumberInEveryCountry() {
+        var bad: [String] = []
+        for sp in TelCountry.all {
+            let want = "+" + sp.cc + sp.example
+            for v in [sp.trunk + sp.example, want] {
+                for got in [TelFormat.card(v, country: sp), byDigit(v, sp)] where "+" + TelFormat.full(got, country: sp) != want {
+                    bad.append("\(sp.iso) \(v) → \(got)")
+                }
+            }
+        }
+        #expect(bad.isEmpty, "\(bad.count): \(bad.prefix(12))")
+        let kz = TelCountry.of("KZ")!
+        for v in ["87010000000", "77010000000"] { #expect(byDigit(v, kz) == "+7 701 000-00-00") }
+        #expect(TelFormat.shown(byDigit("7010000000", kz), country: kz) == "+7 701 000-00-00")
+    }
+
+    @Test func cardNumberCanBeErased() {
+        let ru = TelCountry.of("RU")!
+        for start in ["+7 900 555-01-23", "8 900 555-01-23", "8 495 000-00-00", "79005550123"] {
+            var t = start, steps = 0
+            while !t.isEmpty, steps < 40 { t = TelFormat.card(String(t.dropLast()), country: ru); steps += 1 }
+            #expect(t.isEmpty, "\(start) не стирается: «\(t)»")
+        }
+    }
+
+    @Test func shownKeepsWhatIsNotAFullNumber() {
+        let ru = TelCountry.of("RU")!
+        #expect(TelFormat.shown("8 900 555-01-23", country: ru) == "+7 900 555-01-23")
+        #expect(TelFormat.shown("900 555-01-23", country: ru) == "+7 900 555-01-23")
+        #expect(TelFormat.shown("+375 29 000-00-00", country: ru) == "+375 29 000-00-00")
+        for v in ["", "112", "+"] { #expect(TelFormat.shown(v, country: ru) == v) }
+        // Разобранное один раз второй раз не меняется: поле показывает то же, что записано.
+        for v in ["8", "89", "7900555012", "8495000000", "+7", "+7 900 555-01-23", "112"] {
+            let once = TelFormat.card(v, country: ru)
+            #expect(TelFormat.card(once, country: ru) == once, "\(v)")
+        }
     }
 }

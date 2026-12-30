@@ -160,7 +160,7 @@ struct StartSheet: View {
 struct PhoneSheet: View {
     @Bindable var app: AppModel
     @Environment(\.colorScheme) private var scheme
-    @FocusState private var focused: Bool
+    @State private var focused = false
 
     var body: some View {
         let t = app.lexicon, pal = Palette(scheme)
@@ -169,7 +169,7 @@ struct PhoneSheet: View {
                 Section {
                     MyPhoneField(app: app, focused: $focused)
                         .shotNode("phone.field")
-                    MyPhoneCountryAsk(app: app, hint: true)
+                    MyPhoneCountryAsk(app: app, sheet: true)
                 } footer: {
                     Text(t.t("phone.why"))
                         .shotNode("phone.why", text: t.t("phone.why"))

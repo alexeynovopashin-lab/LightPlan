@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "rule": "CONTRACTS/phone_id.md",
+  "cases": [
+    {"country": "RU", "typed": "9000000001", "countryAfter": "RU", "number": "+79000000001", "id": "id79000000001"},
+    {"country": "RU", "typed": "89000000001", "countryAfter": "RU", "number": "+79000000001", "id": "id79000000001"},
+    {"country": "RU", "typed": "79000000001", "countryAfter": "RU", "number": "+79000000001", "id": "id79000000001"},
+    {"country": "RU", "typed": "+79000000001", "countryAfter": "RU", "number": "+79000000001", "id": "id79000000001"},
+    {"country": "RU", "typed": "8 (900) 000-00-01", "countryAfter": "RU", "number": "+79000000001", "id": "id79000000001"},
+    {"country": "RU", "typed": "0079000000001", "countryAfter": "RU", "number": "+79000000001", "id": "id79000000001"},
+    {"country": "RU", "typed": "4950000000", "countryAfter": "RU", "number": "+74950000000", "id": null},
+    {"country": "RU", "typed": "84950000000", "countryAfter": "RU", "number": "+74950000000", "id": null},
+    {"country": "RU", "typed": "88000000000", "countryAfter": "RU", "number": "+78000000000", "id": null},
+    {"country": "RU", "typed": "900000000", "countryAfter": "RU", "number": null, "id": null},
+    {"country": "RU", "typed": "34612345678", "countryAfter": "RU", "number": null, "id": null},
+    {"country": "RU", "typed": "+34612345678", "countryAfter": "ES", "number": "+34612345678", "id": "id34612345678"},
+    {"country": "RU", "typed": "+375291234567", "countryAfter": "BY", "number": "+375291234567", "id": "id375291234567"},
+    {"country": "KZ", "typed": "7010000000", "countryAfter": "KZ", "number": "+77010000000", "id": "id77010000000"},
+    {"country": "KZ", "typed": "87010000000", "countryAfter": "KZ", "number": "+77010000000", "id": "id77010000000"},
+    {"country": "BY", "typed": "291234567", "countryAfter": "BY", "number": "+375291234567", "id": "id375291234567"},
+    {"country": "BY", "typed": "80291234567", "countryAfter": "BY", "number": "+375291234567", "id": "id375291234567"},
+    {"country": "UZ", "typed": "901234567", "countryAfter": "UZ", "number": "+998901234567", "id": "id998901234567"},
+    {"country": "ES", "typed": "612345678", "countryAfter": "ES", "number": "+34612345678", "id": "id34612345678"},
+    {"country": "ES", "typed": "+34 612 345 678", "countryAfter": "ES", "number": "+34612345678", "id": "id34612345678"},
+    {"country": "ES", "typed": "+79000000001", "countryAfter": "RU", "number": "+79000000001", "id": "id79000000001"},
+    {"country": "GB", "typed": "07911123456", "countryAfter": "GB", "number": "+447911123456", "id": "id447911123456"},
+    {"country": "GB", "typed": "7911123456", "countryAfter": "GB", "number": "+447911123456", "id": "id447911123456"},
+    {"country": "DE", "typed": "015112345678", "countryAfter": "DE", "number": "+4915112345678", "id": "id4915112345678"},
+    {"country": "DE", "typed": "15112345678", "countryAfter": "DE", "number": "+4915112345678", "id": "id4915112345678"},
+    {"country": "DE", "typed": "030 12345678", "countryAfter": "DE", "number": "+493012345678", "id": null},
+    {"country": "US", "typed": "2125550123", "countryAfter": "US", "number": "+12125550123", "id": "id12125550123"},
+    {"country": "US", "typed": "12125550123", "countryAfter": "US", "number": "+12125550123", "id": "id12125550123"},
+    {"country": "TR", "typed": "89000000001", "countryAfter": "TR", "number": null, "id": null},
+    {"country": "TR", "typed": "+79000000001", "countryAfter": "RU", "number": "+79000000001", "id": "id79000000001"}
+  ],
+  "picks": [
+    {"country": "RU", "typed": "34612345678", "pick": "ES", "number": "+34612345678", "id": "id34612345678"},
+    {"country": "RU", "typed": "612345678", "pick": "ES", "number": "+34612345678", "id": "id34612345678"},
+    {"country": "RU", "typed": "291234567", "pick": "BY", "number": "+375291234567", "id": "id375291234567"},
+    {"country": "TR", "typed": "89000000001", "pick": "RU", "number": "+79000000001", "id": "id79000000001"}
+  ]
+}
