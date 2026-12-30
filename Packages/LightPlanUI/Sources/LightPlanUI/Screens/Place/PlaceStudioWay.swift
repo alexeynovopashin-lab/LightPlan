@@ -348,8 +348,7 @@ struct PlaceStudioWay: View {
     private func telField(_ ph: String, _ pal: Palette) -> some View {
         FormTextField(placeholder: ph, text: Binding(
             get: { TelFormat.card(draft?.phone ?? "", country: app.telCountry) },
-            set: { draft?.phone = TelFormat.card($0, country: app.telCountry) }), kind: .phone)
-            .focused($focus, equals: .phone)
+            set: { draft?.phone = TelFormat.card($0, country: app.telCountry) }), kind: .phone(app.telBook))
     }
 
     @ViewBuilder

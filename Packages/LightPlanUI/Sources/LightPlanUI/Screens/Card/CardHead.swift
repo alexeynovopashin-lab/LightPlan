@@ -76,7 +76,7 @@ struct CardHeadText {
         }
         if raw.isEmpty { tel = nil } else {
             let e = TelFormat.e164(raw, country: app.telCountry)
-            tel = (e.isEmpty ? raw : TelFormat.format(e, country: app.telCountry),
+            tel = (e.isEmpty ? raw : TelFormat.shown(e, country: app.telCountry),
                    e.isEmpty ? raw.filter { $0.isNumber || $0 == "+" } : e)
         }
     }

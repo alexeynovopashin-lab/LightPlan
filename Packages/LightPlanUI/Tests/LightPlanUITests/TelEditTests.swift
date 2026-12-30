@@ -41,66 +41,61 @@ import LightPlanDomain
     }
 }
 
-/// Решения про ID (27.08): чужому номеру свой код не приписываем, ключ номера — тот же, что у набранного целиком.
-@Suite struct TelTypingTests {
-    private func type(_ keys: String, _ sp: TelCountry) -> String {
-        var t = TelTyping(), text = ""
-        for k in keys {
-            text = t.edit(text, NSRange(location: (text as NSString).length, length: 0), String(k)) { TelFormat.card($0, country: sp) }.text
-        }
-        return text
-    }
+/// Клавиши поля доходят до правила `TelEntry`: дописать, стереть, править в середине, вставить поверх.
+@MainActor @Suite struct TelBoxTests {
+    private func box(_ stored: String = "") -> TelBox { TelBox(stored: stored, home: TelCountry.of("RU")!) }
+    private func end(_ b: TelBox) -> NSRange { NSRange(location: (b.entry.shown as NSString).length, length: 0) }
+    private func type(_ s: String, _ b: TelBox) { for k in s { _ = b.key(end(b), String(k)) } }
 
-    @Test func foreignNumberWithoutPlusNeverGetsOurCode() {
-        var bad: [String] = [], unread = 0, seen = 0
-        for home in ["RU", "BY", "UZ", "GB", "DE", "IT", "ES", "US", "JP", "CN"].compactMap(TelCountry.of) {
-            for c in TelCountry.all {
-                for v in [c.cc + c.example, c.trunk + c.example, c.example] {
-                    let got = type(v, home), complete = TelFormat.isComplete(v, country: home)
-                    seen += 1
-                    if !complete { unread += 1 }
-                    let key = TelFormat.full(got, country: home) == TelFormat.full(v, country: home)
-                    // Недописанный свой мобильный («8 901 234-56-7») — единственное, где код встаёт раньше полного номера.
-                    let early = !home.trunk.isEmpty && v.hasPrefix(home.trunk + home.example.prefix(1))
-                        && v.count < (home.trunk + home.example).count
-                    let ours = !key || (!complete && got.hasPrefix("+") && !v.hasPrefix("00"))
-                    if ours && !early || TelFormat.appId(got, country: home) != TelFormat.appId(v, country: home) {
-                        bad.append("\(home.iso): \(v) → \(got)")
-                    }
+    @Test func countryStandsApartAndDigitsStay() {
+        for (keys, iso, shown, stored) in [("89000000001", "RU", "900 000-00-01", "+7 900 000-00-01"), ("79000000001", "RU", "900 000-00-01", "+7 900 000-00-01"),
+                                           ("9000000001", "RU", "900 000-00-01", "+7 900 000-00-01"), ("+34612345678", "ES", "612 345 678", "+34 612 345 678"),
+                                           ("0034612345678", "ES", "612 345 678", "+34 612 345 678"), ("34612345678", "RU", "346 123-45-678", "346 123-45-678")] {
+            for how in ["по цифре", "целиком", "мимо вопроса"] {
+                let b = box()
+                switch how {
+                case "по цифре": type(keys, b)
+                case "целиком": _ = b.key(end(b), keys)
+                default: b.wrote(keys)
                 }
+                #expect(b.entry.country.iso == iso && b.entry.shown == shown && b.entry.stored == stored, "\(keys) \(how): \(b.entry)")
             }
         }
-        #expect(bad.isEmpty, "\(bad.count) из \(seen): \(bad.prefix(12))")
-        #expect(unread > 1000)
     }
 
-    @Test func spanishNumberInARussianBook() {
-        let ru = TelCountry.of("RU")!
-        #expect(type("3461234567", ru) == "+7 346 123-45-67")
-        #expect(type("34612345678", ru) == "346 123-45-678")
-        // Опечатка на последней цифре и набор заново — чужой остаётся чужим.
-        var t = TelTyping(), text = ""
-        let tidy = { (s: String) in TelFormat.card(s, country: ru) }
-        for k in "3461234569" { text = t.edit(text, NSRange(location: (text as NSString).length, length: 0), String(k), tidy: tidy).text }
-        text = t.edit(text, NSRange(location: (text as NSString).length - 1, length: 1), "", tidy: tidy).text
-        for k in "78" { text = t.edit(text, NSRange(location: (text as NSString).length, length: 0), String(k), tidy: tidy).text }
-        #expect(text == "346 123-45-678" && TelFormat.full(text, country: ru) == "34612345678")
-        // То же, когда система вписывает мимо вопроса.
-        var s = TelTyping(), out = ""
-        for k in "34612345678" { out = s.replaced(by: out + String(k), tidy: tidy) }
-        #expect(out == "346 123-45-678")
+    @Test func eraseReplaceAndFixInTheMiddle() {
+        let b = box("+7 900 000-00-01")
+        #expect(b.entry.shown == "900 000-00-01")
+        // Стёрли дефис: уходит цифра перед ним, курсор у своей цифры.
+        #expect(b.key(NSRange(location: 7, length: 1), "") == 6 && b.entry.shown == "900 000-00-1")
+        #expect(b.key(NSRange(location: 6, length: 0), "0") == 8 && b.entry.stored == "+7 900 000-00-01")
+        // Автозаполнение поверх прежнего номера.
+        _ = b.key(NSRange(location: 0, length: 13), "+375 29 123-45-67")
+        #expect(b.entry.country.iso == "BY" && b.entry.stored == "+375 29 123-45-67")
+        var n = 0
+        while !b.entry.shown.isEmpty, n < 20 { _ = b.key(NSRange(location: end(b).location - 1, length: 1), ""); n += 1 }
+        #expect(n == 9 && b.entry.stored.isEmpty)
     }
 
-    @Test func erasingAnAutoCodedNumberEndsEmpty() {
-        let ru = TelCountry.of("RU")!
-        for keys in ["89005550123", "79005550123", "9005550123"] {
-            var t = TelTyping(), text = "", steps = 0
-            let tidy = { (s: String) in TelFormat.card(s, country: ru) }
-            for k in keys { text = t.edit(text, NSRange(location: (text as NSString).length, length: 0), String(k), tidy: tidy).text }
-            #expect(text == "+7 900 555-01-23")
-            while !text.isEmpty, steps < 30 { text = t.edit(text, NSRange(location: (text as NSString).length - 1, length: 1), "", tidy: tidy).text; steps += 1 }
-            #expect(text.isEmpty && steps <= 12, "\(keys): \(steps)")
-        }
+    /// Номер сменили снаружи — поле показывает новый; своя запись обратно набранное не сбрасывает.
+    @Test func followsOnlyForeignChanges() {
+        let b = box(), ru = TelCountry.of("RU")!
+        var kept = ""
+        b.write = { kept = $0.stored; return kept }
+        type("+3", b)
+        b.sync(kept, home: ru)
+        #expect(b.entry.shown == "+3")
+        b.sync("+7 901 000-00-00", home: ru)
+        #expect(b.entry.shown == "901 000-00-00")
+        b.sync("", home: TelCountry.of("ES")!)
+        #expect(b.entry.shown.isEmpty && b.entry.country.iso == "ES")
+    }
+
+    @Test func wheelHasEveryCountryOnceHomeFirst() {
+        let rows = TelCountry.wheel(first: TelCountry.of("KZ")!, language: "ru")
+        #expect(rows.count == TelCountry.all.count && Set(rows.map(\.country.iso)).count == rows.count)
+        #expect(rows.prefix(3).map(\.country.iso) == ["KZ", "RU", "BY"])
+        #expect(TelCountry.of("RU")!.flag == "🇷🇺" && TelCountry.all.allSatisfy { $0.flag.count == 1 })
     }
 }
 
@@ -114,12 +109,12 @@ import LightPlanDomain
         var body: some View {
             FormTextField(placeholder: "Телефон", text: Binding(
                 get: { TelFormat.card(box.phone, country: .fallback) },
-                set: { box.phone = TelFormat.card($0, country: .fallback) }), kind: .phone)
+                set: { box.phone = TelFormat.card($0, country: .fallback) }), kind: .phone(TelBook(country: .fallback, lexicon: Lexicon("ru"))))
         }
     }
 
-    private func field(in v: UIView) -> UITextField? {
-        (v as? UITextField) ?? v.subviews.lazy.compactMap { self.field(in: $0) }.first
+    private func find<V: UIView>(_ type: V.Type, in v: UIView) -> V? {
+        (v as? V) ?? v.subviews.lazy.compactMap { self.find(type, in: $0) }.first
     }
 
     @Test func fastTypingKeepsEveryDigit() async throws {
@@ -129,21 +124,47 @@ import LightPlanDomain
         w.isHidden = false
         w.layoutIfNeeded()
         defer { w.isHidden = true }
-        let f = try #require(field(in: w))
-        for (keys, want) in [("89005550123", "+7 900 555-01-23"), ("79005550123", "+7 900 555-01-23"), ("9005550123", "+7 900 555-01-23"),
-                             ("34612345678", "346 123-45-678")] {
-            f.text = ""; box.phone = ""
+        let f = try #require(find(UITextField.self, in: w))
+        for (keys, want, stored) in [("89005550123", "900 555-01-23", "+7 900 555-01-23"), ("79005550123", "900 555-01-23", "+7 900 555-01-23"),
+                                     ("9005550123", "900 555-01-23", "+7 900 555-01-23"), ("+34612345678", "612 345 678", "+34 612 345 678"),
+                                     ("34612345678", "346 123-45-678", "346 123-45-678")] {
+            box.phone = ""
+            try await Task.sleep(for: .milliseconds(100))
+            #expect(f.text == "", "очистили снаружи")
             for k in keys {
                 let end = NSRange(location: ((f.text ?? "") as NSString).length, length: 0)
                 if f.delegate?.textField?(f, shouldChangeCharactersIn: end, replacementString: String(k)) ?? true {
                     f.insertText(String(k))
                 }
             }
-            #expect(f.text == want && box.phone == f.text, "\(keys) → \(f.text ?? "")")
+            #expect(f.text == want && box.phone == stored, "\(keys) → \(f.text ?? "") / \(box.phone)")
             // Экран догнал — номер тот же.
             try await Task.sleep(for: .milliseconds(100))
-            #expect(f.text == want && box.phone == f.text, "после перерисовки: \(f.text ?? "")")
+            #expect(f.text == want && box.phone == stored, "после перерисовки: \(f.text ?? "")")
         }
+    }
+
+    /// Барабан стран: крутим — код меняется, набранное остаётся.
+    @Test func wheelChangesTheCountry() async throws {
+        let box = Box()
+        box.phone = "+7 900 555-01-23"
+        let w = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 400))
+        w.rootViewController = UIHostingController(rootView: Host(box: box))
+        w.makeKeyAndVisible()
+        w.layoutIfNeeded()
+        defer { w.isHidden = true }
+        try await Task.sleep(for: .milliseconds(100))
+        let host = try #require(find(TelWheelView.self, in: w)), f = try #require(find(UITextField.self, in: w))
+        #expect(host.becomeFirstResponder())
+        let p = try #require(host.inputView as? UIPickerView)
+        #expect(host.rows[p.selectedRow(inComponent: 0)].country.iso == "RU")
+        host.pickerView(p, didSelectRow: try #require(host.rows.firstIndex { $0.country.iso == "US" }), inComponent: 0)
+        #expect(box.phone == "+1 900 555-0123")
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(f.text == "900 555-0123", "\(f.text ?? "")")
+        host.pickerView(p, didSelectRow: 0, inComponent: 0)
+        #expect(box.phone == "+7 900 555-01-23")
+        #expect(host.resignFirstResponder())
     }
 }
 #endif

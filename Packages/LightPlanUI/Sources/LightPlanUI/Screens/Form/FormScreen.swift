@@ -359,13 +359,14 @@ struct FormScreen: View {
 
     /// Поле телефона и справа «Из Контактов» (К7, § 4.5): системный выбор контакта, без разрешения на книгу.
     private func phoneRow(_ placeholder: String, text: Binding<String>, slot: FormPickSlot, _ pal: Palette, _ t: Lexicon) -> some View {
-        HStack(spacing: 0) {
-            FormTextField(placeholder: placeholder, text: text, kind: .phone)
+        // Кнопка держится строки номера, когда под ним встаёт вопрос о стране.
+        HStack(alignment: .top, spacing: 0) {
+            FormTextField(placeholder: placeholder, text: text, kind: .phone(app.telBook))
             #if os(iOS)
             Button { pickSlot = slot; picking = true } label: {
                 Text(t.t("clk.pick")).font(.system(size: 13, weight: .medium)).foregroundStyle(pal.brassInk)
                     .lineLimit(1).fixedSize()
-                    .padding(.horizontal, 14).frame(height: 44).contentShape(Rectangle())
+                    .padding(.horizontal, 14).frame(height: 48).contentShape(Rectangle())
             }
             .buttonStyle(PressFade())
             .shotNode("form.pick." + slot.node)

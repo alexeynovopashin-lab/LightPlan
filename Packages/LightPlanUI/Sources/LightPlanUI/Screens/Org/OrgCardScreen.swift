@@ -100,7 +100,7 @@ struct OrgCardScreen: View {
         VStack(alignment: .leading, spacing: 0) {
             Text(role).font(.system(size: 12)).foregroundStyle(pal.ink4).padding(.horizontal, 15).padding(.top, 10)
             FormTextField(placeholder: t.t("org.personName"), text: name, kind: .name)
-            FormTextField(placeholder: t.t("form.phone"), text: phone, kind: .phone)
+            FormTextField(placeholder: t.t("form.phone"), text: phone, kind: .phone(app.telBook))
         }
     }
 
@@ -117,7 +117,7 @@ struct OrgCardScreen: View {
             FormTextField(placeholder: t.t("org.personName"), text: staffText(i, \.name), kind: .name)
             FormTextField(placeholder: t.t("form.phone"),
                           text: Binding(get: { TelFormat.card(app.orgRecord(id)?.staff[safe: i]?.phone ?? "", country: app.telCountry) },
-                                        set: { app.setOrgPersonPhone(id, at: i, $0) }), kind: .phone)
+                                        set: { app.setOrgPersonPhone(id, at: i, $0) }), kind: .phone(app.telBook))
         }
     }
 

@@ -167,10 +167,10 @@ struct ClientCardScreen: View {
                     FormTextField(placeholder: t.t("clc.namePh"),
                                   text: Binding(get: { app.clientRecord(id)?.people[safe: i]?.name ?? "" },
                                                 set: { app.setClientPersonName(id, at: i, $0) }), kind: .name)
-                    HStack(spacing: 0) {
+                    HStack(alignment: .top, spacing: 0) {
                         FormTextField(placeholder: t.t("form.phone"),
                                       text: Binding(get: { TelFormat.card(app.clientRecord(id)?.people[safe: i]?.phone ?? "", country: app.telCountry) },
-                                                    set: { app.setClientPersonPhone(id, at: i, $0) }), kind: .phone)
+                                                    set: { app.setClientPersonPhone(id, at: i, $0) }), kind: .phone(app.telBook))
                         callButton(c.people[i].phone, i, pal)
                         reachButton(c, i, pal)
                     }

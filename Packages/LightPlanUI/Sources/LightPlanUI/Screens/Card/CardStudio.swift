@@ -46,7 +46,7 @@ struct StudioTileState {
               let w = RentWindow.of(s, studios: app.studios, now: nowMin),
               !w.studio.phone.isEmpty, nowMin >= w.from, nowMin <= w.to else { return nil }
         let e = TelFormat.e164(w.studio.phone, country: app.telCountry)
-        return (e.isEmpty ? w.studio.phone : TelFormat.format(e, country: app.telCountry),
+        return (e.isEmpty ? w.studio.phone : TelFormat.shown(e, country: app.telCountry),
                 e.isEmpty ? w.studio.phone.filter { $0.isNumber || $0 == "+" } : e)
     }
 

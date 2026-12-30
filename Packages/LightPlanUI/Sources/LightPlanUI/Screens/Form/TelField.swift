@@ -1,4 +1,5 @@
 import SwiftUI
+import LightPlanDomain
 #if os(iOS)
 import UIKit
 #endif
@@ -30,63 +31,98 @@ enum TelEdit {
     private static func isDigit(_ c: Character) -> Bool { c.isASCII && c.isNumber }
 }
 
-/// Набор номера с памятью о том, что нажал человек. Код страны поле ставит само, как только номер сошёлся по длине,
-/// а следующая цифра может показать, что номер чужой («3461234567|8»). Приписать ему свой код — значит дать ложное
-/// «это тот же человек» (решения про ID, 27.08), поэтому каждый раз судим по всему набранному, а не по показанному.
-struct TelTyping {
-    private var raw: String?
-    private var shown = ""
+/// Своя страна фотографа и слова для полей телефона.
+struct TelBook {
+    let country: TelCountry
+    let lexicon: Lexicon
+}
 
-    mutating func edit(_ text: String, _ range: NSRange, _ insert: String, tidy: (String) -> String) -> (text: String, caret: Int) {
-        let was = text as NSString
-        if var r = raw, text == shown, NSMaxRange(range) == was.length, !insert.contains("+"),
-           range.length == 0 || (insert.isEmpty && range.length == 1) {
-            if insert.isEmpty {
-                while let c = r.last, !(c.isASCII && c.isNumber) { r.removeLast() }
-                r = String(r.dropLast())
-            } else { r += insert }
-            let now = keep(r, tidy(r))
-            return (now, (now as NSString).length)
+/// Номер в поле: набранное (`TelEntry`), куда его записать и кто сейчас открыт — цифры или барабан стран.
+@MainActor @Observable final class TelBox {
+    private(set) var entry: TelEntry
+    /// Барабан стран на экране вместо клавиатуры.
+    var wheel = false
+    @ObservationIgnored private var seen: String
+    @ObservationIgnored var write: (TelEntry) -> String = { $0.stored }
+    #if os(iOS)
+    @ObservationIgnored weak var numberField: UITextField?
+    @ObservationIgnored weak var wheelHost: UIView?
+    #endif
+
+    init(stored: String, home: TelCountry) {
+        entry = TelEntry(stored: stored, home: home)
+        seen = stored
+    }
+
+    /// Номер сменили не здесь («Из Контактов», крестик) или у пустого поля сменилась своя страна.
+    func sync(_ stored: String, home: TelCountry) {
+        guard stored != seen || (stored.isEmpty && !entry.pending && home != entry.home) else { return }
+        entry = TelEntry(stored: stored, home: home)
+        seen = stored
+    }
+
+    func change(_ body: (inout TelEntry) -> Void) {
+        var e = entry
+        body(&e)
+        entry = e
+        seen = write(e)
+    }
+
+    /// Клавиша или вставка; `range` — в единицах UTF-16, как отдаёт система. Возвращает место курсора.
+    func key(_ range: NSRange, _ insert: String) -> Int {
+        let was = entry.shown as NSString, end = NSMaxRange(range) == was.length
+        if range.location == 0, end, range.length > 0 || was.length == 0, !insert.isEmpty {
+            // Пустое поле дописываем: в нём уже могла исчезнуть лишняя «8».
+            change { if was.length == 0 { $0.append(insert) } else { $0.type(insert) } }
+        } else if end, range.length == 0 {
+            change { $0.append(insert) }
+        } else if end, range.length == 1, insert.isEmpty {
+            change { $0.backspace() }
+        } else {
+            return TelEdit.apply(entry.shown, range, insert) { now in
+                change { $0.put(now) }
+                return entry.shown
+            }.caret
         }
-        var put = ""
-        let e = TelEdit.apply(text, range, insert) { put = $0; return tidy($0) }
-        _ = keep(put, e.text)
-        return e
+        return (entry.shown as NSString).length
     }
 
-    /// Система вписала текст мимо `edit`.
-    mutating func replaced(by now: String, tidy: (String) -> String) -> String {
-        let r = raw.flatMap { now.hasPrefix(shown) ? $0 + now.dropFirst(shown.count) : nil } ?? now
-        return keep(r, tidy(r))
+    /// Система вписала текст сама.
+    func wrote(_ now: String) {
+        let was = entry.shown
+        guard now != was else { return }
+        change { if now.hasPrefix(was) { $0.append(String(now.dropFirst(was.count))) } else { $0.type(now) } }
     }
 
-    private mutating func keep(_ typed: String, _ now: String) -> String {
-        raw = now.hasPrefix("+") && !typed.contains("+") ? typed : nil
-        shown = now
-        return now
+    func openWheel() {
+        #if os(iOS)
+        if wheel { wheelHost?.resignFirstResponder() } else { wheelHost?.becomeFirstResponder() }
+        #endif
+    }
+
+    func closeWheel() {
+        #if os(iOS)
+        // Номера ещё нет — сразу к цифрам.
+        if entry.shown.isEmpty, let f = numberField { f.becomeFirstResponder() } else { wheelHost?.resignFirstResponder() }
+        #endif
     }
 }
 
-/// Поле телефона. Своё, а не `TextField`: тот переписывает текст с опозданием, и при быстром наборе (и автозаполнении,
+/// Цифры номера. Своё поле, а не `TextField`: тот переписывает текст с опозданием, и при быстром наборе (и автозаполнении,
 /// которое отдаёт номер по цифре) поздняя разбивка стирала уже набранные цифры — из «89005550123» оставалось «8 900 5»
 /// (симулятор, 30.12). Здесь каждая клавиша раскладывается до того, как придёт следующая.
 struct TelField: View {
     let placeholder: String
-    /// Отдаёт номер уже разложенным: `set` кладёт набранное, `get` сразу возвращает, что вышло.
-    let text: Binding<String>
+    let box: TelBox
     let pal: Palette
-    /// Цифры одной ширины (профиль).
-    var mono = false
     /// Фокус в обе стороны: `@FocusState` поле UIKit не водит.
     var focus: Binding<Bool>?
-    /// Код страны стоит отдельной кнопкой (профиль): в поле только своя часть номера, помнить набранное незачем.
-    var codeApart = false
 
     var body: some View {
         #if os(iOS)
-        TelFieldHost(placeholder: placeholder, text: text, ink: UIColor(pal.ink), hint: UIColor(pal.ink8), mono: mono, focus: focus, codeApart: codeApart)
+        TelFieldHost(placeholder: placeholder, shown: box.entry.shown, box: box, ink: UIColor(pal.ink), hint: UIColor(pal.ink8), focus: focus)
         #else
-        TextField("", text: text, prompt: Text(placeholder).foregroundStyle(pal.ink8))
+        TextField("", text: Binding(get: { box.entry.shown }, set: { box.wrote($0) }), prompt: Text(placeholder).foregroundStyle(pal.ink8))
         #endif
     }
 }
@@ -94,18 +130,17 @@ struct TelField: View {
 #if os(iOS)
 private struct TelFieldHost: UIViewRepresentable {
     let placeholder: String
-    let text: Binding<String>
+    let shown: String
+    let box: TelBox
     let ink: UIColor
     let hint: UIColor
-    let mono: Bool
     let focus: Binding<Bool>?
-    let codeApart: Bool
 
-    func makeCoordinator() -> Coordinator { Coordinator(text, focus, codeApart) }
+    func makeCoordinator() -> Coordinator { Coordinator(box, focus) }
 
     func makeUIView(context: Context) -> UITextField {
         let f = UITextField()
-        f.font = mono ? .monospacedDigitSystemFont(ofSize: 16, weight: .regular) : .systemFont(ofSize: 16)
+        f.font = .monospacedDigitSystemFont(ofSize: 16, weight: .regular)
         f.borderStyle = .none
         f.keyboardType = .phonePad
         f.textContentType = .telephoneNumber
@@ -114,15 +149,17 @@ private struct TelFieldHost: UIViewRepresentable {
         f.addTarget(context.coordinator, action: #selector(Coordinator.changed(_:)), for: .editingChanged)
         f.setContentHuggingPriority(.defaultLow, for: .horizontal)
         f.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        box.numberField = f
         return f
     }
 
     func updateUIView(_ f: UITextField, context: Context) {
-        context.coordinator.text = text
+        context.coordinator.box = box
         context.coordinator.focus = focus
+        box.numberField = f
         f.textColor = ink
         f.attributedPlaceholder = NSAttributedString(string: placeholder, attributes: [.foregroundColor: hint])
-        if f.text != text.wrappedValue { f.text = text.wrappedValue }
+        if f.text != box.entry.shown { f.text = box.entry.shown }
         // Следующим тактом: лист может ещё не встать в окно, а смена фокуса пишет в состояние.
         if let focus, focus.wrappedValue != f.isFirstResponder {
             DispatchQueue.main.async {
@@ -139,30 +176,34 @@ private struct TelFieldHost: UIViewRepresentable {
     }
 
     @MainActor final class Coordinator: NSObject, UITextFieldDelegate {
-        var text: Binding<String>
+        var box: TelBox
         var focus: Binding<Bool>?
-        private let codeApart: Bool
-        private var typing = TelTyping()
-        init(_ text: Binding<String>, _ focus: Binding<Bool>?, _ codeApart: Bool) { self.text = text; self.focus = focus; self.codeApart = codeApart }
+        init(_ box: TelBox, _ focus: Binding<Bool>?) { self.box = box; self.focus = focus }
 
-        private func tidy(_ s: String) -> String { text.wrappedValue = s; return text.wrappedValue }
-
-        func textFieldDidBeginEditing(_ f: UITextField) { focus?.wrappedValue = true }
+        func textFieldDidBeginEditing(_ f: UITextField) {
+            focus?.wrappedValue = true
+            // Клавиатура не должна срезать низ строки.
+            f.revealInScroll(below: 24, after: 0.35)
+        }
         func textFieldDidEndEditing(_ f: UITextField) { focus?.wrappedValue = false }
 
         func textField(_ f: UITextField, shouldChangeCharactersIn range: NSRange, replacementString s: String) -> Bool {
-            let edit = codeApart ? TelEdit.apply(f.text ?? "", range, s, tidy: tidy) : typing.edit(f.text ?? "", range, s, tidy: tidy)
-            f.text = edit.text
-            if let p = f.position(from: f.beginningOfDocument, offset: edit.caret) { f.selectedTextRange = f.textRange(from: p, to: p) }
+            if f.text != box.entry.shown { f.text = box.entry.shown }
+            let n = (box.entry.shown as NSString).length
+            guard NSMaxRange(range) <= n else { return false }
+            let caret = box.key(range, s)
+            f.text = box.entry.shown
+            if let p = f.position(from: f.beginningOfDocument, offset: caret) { f.selectedTextRange = f.textRange(from: p, to: p) }
             return false
         }
 
         /// Система вписала текст сама, минуя вопрос выше.
         @objc func changed(_ f: UITextField) {
-            guard let now = f.text, now != text.wrappedValue else { return }
-            f.text = codeApart ? tidy(now) : typing.replaced(by: now, tidy: tidy)
+            guard let now = f.text, now != box.entry.shown else { return }
+            box.wrote(now)
+            f.text = box.entry.shown
             // Подсказка iOS может дописать своё ещё раз после этого вызова (30и.12).
-            DispatchQueue.main.async { [text] in if f.text != text.wrappedValue { f.text = text.wrappedValue } }
+            DispatchQueue.main.async { [box] in if f.text != box.entry.shown { f.text = box.entry.shown } }
         }
     }
 }

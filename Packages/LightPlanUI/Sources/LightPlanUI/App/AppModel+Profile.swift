@@ -104,22 +104,29 @@ extension AppModel {
         persist()
     }
 
-    /// Поле номера: национальная часть; вставка с кодом другой страны переставляет и блок кода.
-    public func typeMyNational(_ v: String) {
-        let r = TelFormat.natIn(v, country: telCountry)
-        if let c = r.country { setTelCountry(c) }
-        setMyPhone(TelFormat.join(national: r.national, country: r.country ?? telCountry))
-        followCountryOfPhone()
+    /// Набранное в поле своего номера: страна и номер вместе.
+    func takeMyNumber(_ e: TelEntry) {
+        if e.country != telCountry { setTelCountry(e.country) }
+        setMyPhone(e.own)
     }
 
-    /// Выбор в листе «Код страны»: цифры поля (без прежнего кода) остаются и переразбиваются по новой стране.
-    /// Раньше брались все цифры с прежним кодом и снимался код той страны, где номер мобильный; номер, набранный
-    /// при чужом «+7» до выбора своей страны, мобильным нигде не был, и «7» прилипала к нему (30ж.2).
-    public func pickTelCountry(_ c: TelCountry) {
-        let national = TelFormat.digits(TelFormat.national(of: myPhone, country: telCountry))
-        setTelCountry(c)
-        if !national.isEmpty { setMyPhone(TelFormat.join(national: national, country: c)) }
+    /// Номер вписан в поле целиком; код другой страны переставляет и блок кода.
+    public func typeMyNational(_ v: String) {
+        var e = TelEntry(stored: "", home: telCountry)
+        e.type(v)
+        takeMyNumber(e)
     }
+
+    /// Выбор страны: набранные цифры остаются и читаются по новой стране.
+    public func pickTelCountry(_ c: TelCountry) {
+        var e = TelEntry(stored: myPhone, home: telCountry)
+        e.pick(c)
+        setTelCountry(c)
+        takeMyNumber(e)
+    }
+
+    /// Поля телефона: своя страна и слова.
+    var telBook: TelBook { TelBook(country: telCountry, lexicon: lexicon) }
 
     /// Страна идёт за номером молча, когда ответ один по коду (веб `telCcFollow`).
     public func followCountryOfPhone() {

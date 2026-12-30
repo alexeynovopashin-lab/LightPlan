@@ -521,7 +521,15 @@ struct PhoneGateTests {
         let ru = model()
         ru.typeMyNational("916 123-45-67")
         ru.pickTelCountry(TelCountry.of("BY")!)
-        #expect(ru.myPhone == "+375 91 612-34-567")
+        // Десять цифр белорусскому номеру много: код не приписываем, номер цел, ID нет (30.12).
+        #expect(ru.telCountry.iso == "BY" && TelFormat.digits(ru.myPhone) == "9161234567" && ru.myAppId.isEmpty)
+        ru.pickTelCountry(TelCountry.of("RU")!)
+        #expect(ru.myPhone == "+7 916 123-45-67")
+        let es = model()
+        es.typeMyNational("34612345678")
+        #expect(es.myAppId.isEmpty && !es.myPhone.hasPrefix("+"))
+        es.pickTelCountry(TelCountry.of("ES")!)
+        #expect(es.myPhone == "+34 612 345 678" && es.hasPlannerPhone)
     }
 
     /// Российский номер без «+» (старый файл веба) не уводит в чужую страну и по-прежнему даёт ID.

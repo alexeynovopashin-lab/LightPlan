@@ -162,9 +162,9 @@ public enum TelFormat {
                 d = sp.cc + rest.dropFirst(sp.trunk.count)
                 return format("+" + d, country: sp)
             }
-            return format(value, country: sp)
+            return grouped(value, home: sp)
         }
-        if d.count > 2, d.hasPrefix("00") { return format("+" + d.dropFirst(2), country: sp) }
+        if d.count > 2, d.hasPrefix("00") { return grouped("+" + d.dropFirst(2), home: sp) }
         let trunk = !sp.trunk.isEmpty && d.hasPrefix(sp.trunk)
         // «8 9…» — уже мобильный: ждать остальных цифр незачем. Где длина гуляет (DE, IT), ждём: городской там
         // остаётся без кода (решение про ID, 27.08).
@@ -177,8 +177,15 @@ public enum TelFormat {
 
     /// Записанный номер для показа: полный — с кодом страны и плюсом, обрывок — как записан. Данные не меняются.
     public static func shown(_ value: String, country sp: TelCountry) -> String {
-        guard !value.drop(while: { $0.isWhitespace }).hasPrefix("+") else { return value }
+        guard !value.drop(while: { $0.isWhitespace }).hasPrefix("+") else { return grouped(value, home: sp) }
         return isComplete(value, country: sp) ? format("+" + full(value, country: sp), country: sp) : format(value, country: sp)
+    }
+
+    /// Номер с «+» разбивается по образцу той страны, чей это код.
+    private static func grouped(_ value: String, home: TelCountry) -> String {
+        let d = digits(value)
+        if d.isEmpty || d.hasPrefix(home.cc) { return format(value, country: home) }
+        return format(value, country: TelCountry.all.first { d.hasPrefix($0.cc) } ?? home)
     }
 
     /// Международные цифры номера (`telFull`): «8 916 123-45-67», «+7 916 …»
