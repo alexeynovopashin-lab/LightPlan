@@ -66,7 +66,7 @@ struct FormTextField: View {
         switch kind {
         case .text: f
         case .name: f.textContentType(.name)
-        case .phone: f.keyboardType(.phonePad).textContentType(.telephoneNumber).autocorrectionDisabled()
+        case .phone: TelField(placeholder: placeholder, text: $text, pal: pal)
         }
         #else
         f
