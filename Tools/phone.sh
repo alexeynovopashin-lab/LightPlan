@@ -24,7 +24,7 @@
 # `Novopashin.LightPlan.wt…` в пул не входят, но `uninstall wt26` и `list` с ними работают.
 # `--main` просит основное приложение явно; из ветки — отказ (код 2).
 # `list` печатает у каждого приложения ту же запись, что строка «Сборка» в его «Настройках».
-# Телефон должен быть «available (paired)»; нет — код 3, просим подключить и разблокировать.
+# Телефон должен быть «available (paired)» или «connected» (соединение уже открыто); нет — код 3, просим подключить и разблокировать.
 # Второй рубеж — Tools/check_boundaries.sh: сборка для телефона с основным
 # идентификатором не из main — ошибка фазы сборки, даже если скрипт обойти.
 
@@ -204,15 +204,15 @@ on_exit() { release_reservation; unlock_slots; }
 trap on_exit EXIT
 
 # Телефон «available (paired)» читается сразу после uninstall с задержкой: 26.10 дважды exit 3, а через секунды
-# devicectl уже показывал «available». Поэтому до LP_PHONE_WAIT секунд (по умолчанию 10) повторяем проверку раз в секунду.
+# devicectl уже показывал «available». 31.12 — «connected» при рабочем телефоне: тоже годится. Поэтому до LP_PHONE_WAIT секунд (по умолчанию 10) повторяем проверку раз в секунду.
 need_phone() {
   local i=0 max="${LP_PHONE_WAIT:-10}"
   while :; do
-    if xcrun devicectl list devices 2>/dev/null | grep -E "^$DEVICE_NAME[[:space:]]" | grep -qE '[[:space:]]available \(paired\)'; then return 0; fi
+    if xcrun devicectl list devices 2>/dev/null | grep -E "^$DEVICE_NAME[[:space:]]" | grep -qE '[[:space:]](available \(paired\)|connected)([[:space:]]|$)'; then return 0; fi
     [ "$i" -ge "$max" ] && break
     i=$((i + 1)); sleep 1
   done
-  echo "phone.sh: $DEVICE_NAME не «available (paired)» (ждали $max с) — попросить Алексея подключить кабель и разблокировать экран." >&2
+  echo "phone.sh: $DEVICE_NAME не на связи (ждали $max с) — попросить Алексея подключить кабель и разблокировать экран." >&2
   exit 3
 }
 
